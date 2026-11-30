@@ -613,22 +613,6 @@ export default function CashManagementPage() {
             <ArrowUpRight size={14} className="text-slate-500" />
             <span>Cash In / Out</span>
           </Button>
-
-          {timeframe === "day" && (
-            <Button
-              onClick={() => {
-                if (register?.status === "CLOSED") {
-                  setIsCloseRegisterModalOpen(true);
-                } else {
-                  setIsCloseRegisterModalOpen(true);
-                }
-              }}
-              className="gap-2 text-xs font-bold bg-teal-700 hover:bg-teal-800 text-white"
-            >
-              <Lock size={14} />
-              <span>{register?.status === "CLOSED" ? "Re-Check Closing" : "Close Register"}</span>
-            </Button>
-          )}
         </div>
       </div>
 
