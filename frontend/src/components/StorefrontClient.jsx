@@ -372,6 +372,8 @@ export default function StorefrontClient({
         <>
           <PremiumHero 
             customer={customer}
+            settings={settings}
+            medicines={medicines}
             onAuthClick={() => {
               setAuthMode("login");
               setIsAuthModalOpen(true);
