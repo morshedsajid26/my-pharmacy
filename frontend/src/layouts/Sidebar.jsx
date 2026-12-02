@@ -28,19 +28,19 @@ import { useAuth } from "../context/AuthContext";
 import { usePendingOrdersCount } from "@/hooks/useOnlineOrders";
 
 const ownerMenuItems = [
-  { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
-  { icon: ShoppingCart, label: "Sales (POS)", path: "/sales" },
-  { icon: ShoppingBag, label: "Online Orders", path: "/online-orders" },
-  { icon: FileText, label: "Prescription Orders", path: "/prescription-orders" },
-  { icon: Heart, label: "Customer Requests", path: "/customer-requests" },
-  { icon: Truck, label: "Purchases", path: "/purchases" },
-  { icon: Pill, label: "Medicines", path: "/medicines" },
-  { icon: Users, label: "Customers", path: "/customers" },
-  { icon: UserCog, label: "Staff Management", path: "/staff-management" },
-  { icon: CreditCard, label: "Due Management", path: "/dues" },
-  { icon: Wallet, label: "Cash Management", path: "/cash-management" },
-  { icon: AlertTriangle, label: "Low Stock", path: "/low-stock" },
-  { icon: BarChart3, label: "Reports", path: "/reports" },
+  { icon: LayoutDashboard, label: "Dashboard", path: "/owner-dashboard" },
+  { icon: ShoppingCart, label: "Sales (POS)", path: "/owner-sales" },
+  { icon: ShoppingBag, label: "Online Orders", path: "/owner-online-orders" },
+  { icon: FileText, label: "Prescription Orders", path: "/owner-prescription-orders" },
+  { icon: Heart, label: "Customer Requests", path: "/owner-customer-requests" },
+  { icon: Truck, label: "Purchases", path: "/owner-purchases" },
+  { icon: Pill, label: "Medicines", path: "/owner-medicines" },
+  { icon: Users, label: "Customers", path: "/owner-customers" },
+  { icon: UserCog, label: "Staff Management", path: "/owner-staff-management" },
+  { icon: CreditCard, label: "Due Management", path: "/owner-dues" },
+  { icon: Wallet, label: "Cash Management", path: "/owner-cash-management" },
+  { icon: AlertTriangle, label: "Low Stock", path: "/owner-low-stock" },
+  { icon: BarChart3, label: "Reports", path: "/owner-reports" },
 ];
 
 const staffMenuItems = [
@@ -51,10 +51,10 @@ const staffMenuItems = [
 ];
 
 const customerMenuItems = [
-  { icon: LayoutDashboard, label: "Overview", path: "/overview" },
-  { icon: ShoppingBag, label: "Order History", path: "/orders" },
-  { icon: FileText, label: "Prescriptions", path: "/prescriptions" },
-  { icon: User, label: "Account Profile", path: "/profile" },
+  { icon: LayoutDashboard, label: "Overview", path: "/customer-overview" },
+  { icon: ShoppingBag, label: "Order History", path: "/customer-orders" },
+  { icon: FileText, label: "Prescriptions", path: "/customer-prescriptions" },
+  { icon: User, label: "Account Profile", path: "/customer-profile" },
 ];
 
 export function Sidebar() {
@@ -155,7 +155,7 @@ export function Sidebar() {
                   </span>
                 )}
 
-                {item.path === "/online-orders" && pendingOrdersCount > 0 && (
+                {item.path === "/owner-online-orders" && pendingOrdersCount > 0 && (
                   <span
                     className={cn(
                       "bg-rose-500 text-white font-mono font-bold text-[10px] px-1.5 min-w-5 h-5 rounded-full flex items-center justify-center shrink-0",

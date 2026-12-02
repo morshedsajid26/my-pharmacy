@@ -132,7 +132,7 @@ export default function StaffManagementPage() {
             </div>
             <div className="min-w-0">
               <Link
-                href={`/staff-management/${staff.id}`}
+                href={`/owner-staff-management/${staff.id}`}
                 className="font-bold text-slate-900 hover:text-medical-blue-600 transition-colors block truncate"
               >
                 {staff.name || "Unnamed Staff"}
@@ -233,7 +233,7 @@ export default function StaffManagementPage() {
         render: (staff) => (
           <div className="flex items-center justify-center gap-1.5">
             <Link
-              href={`/staff-management/${staff.id}`}
+              href={`/owner-staff-management/${staff.id}`}
               className="p-1.5 rounded-lg bg-medical-blue-50 text-medical-blue-600 hover:bg-medical-blue-100 transition-colors"
               title="View Staff Performance & Assigned Orders"
             >

@@ -25,7 +25,7 @@ export default function DashboardLayout({ children }) {
       if (isStaff) {
         router.replace("/staff-dashboard");
       } else if (customer) {
-        router.replace("/overview");
+        router.replace("/customer-overview");
       } else {
         router.replace("/login");
       }

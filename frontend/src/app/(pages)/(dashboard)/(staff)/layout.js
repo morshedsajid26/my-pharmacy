@@ -20,9 +20,9 @@ export default function StaffDashboardLayout({ children }) {
   useEffect(() => {
     if (!loading && !isStaff) {
       if (user) {
-        router.replace("/dashboard");
+        router.replace("/owner-dashboard");
       } else if (customer) {
-        router.replace("/overview");
+        router.replace("/customer-overview");
       } else {
         router.replace("/login");
       }

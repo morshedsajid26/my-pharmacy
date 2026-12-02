@@ -173,7 +173,7 @@ export function Navbar() {
               </div>
 
               <Link
-                href={isCustomer ? "/profile" : isStaff ? "/staff-settings" : "/settings"}
+                href={isCustomer ? "/customer-profile" : isStaff ? "/staff-settings" : "/owner-settings"}
                 onClick={() => setIsDropdownOpen(false)}
                 className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-medical-blue-600 font-medium transition-colors"
               >

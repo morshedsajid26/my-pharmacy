@@ -5,10 +5,10 @@ export const handleSuccess = async (req, res) => {
     const { tran_id } = req.body;
     await paymentService.handlePaymentSuccessService(tran_id);
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    return res.redirect(`${frontendUrl}/orders?payment=success`);
+    return res.redirect(`${frontendUrl}/customer-orders?payment=success`);
   } catch (error) {
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    return res.redirect(`${frontendUrl}/orders?payment=error`);
+    return res.redirect(`${frontendUrl}/customer-orders?payment=error`);
   }
 };
 
@@ -17,10 +17,10 @@ export const handleFail = async (req, res) => {
     const { tran_id } = req.body;
     await paymentService.handlePaymentFailService(tran_id);
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    return res.redirect(`${frontendUrl}/orders?payment=failed`);
+    return res.redirect(`${frontendUrl}/customer-orders?payment=failed`);
   } catch (error) {
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    return res.redirect(`${frontendUrl}/orders?payment=error`);
+    return res.redirect(`${frontendUrl}/customer-orders?payment=error`);
   }
 };
 
@@ -29,10 +29,10 @@ export const handleCancel = async (req, res) => {
     const { tran_id } = req.body;
     await paymentService.handlePaymentCancelService(tran_id);
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    return res.redirect(`${frontendUrl}/orders?payment=cancelled`);
+    return res.redirect(`${frontendUrl}/customer-orders?payment=cancelled`);
   } catch (error) {
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    return res.redirect(`${frontendUrl}/orders?payment=error`);
+    return res.redirect(`${frontendUrl}/customer-orders?payment=error`);
   }
 };
 

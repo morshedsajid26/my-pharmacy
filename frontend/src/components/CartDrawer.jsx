@@ -379,7 +379,7 @@ export default function CartDrawer() {
             </button>
 
             <Link
-              href="/profile"
+              href="/customer-profile"
               onClick={() => setIsCartOpen(false)}
               className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs text-center transition-all flex items-center justify-center gap-1.5"
             >
@@ -473,7 +473,7 @@ export default function CartDrawer() {
               : "Order placed successfully!",
             { duration: 5000 }
           );
-          router.push("/orders");
+          router.push("/customer-orders");
         }
       } else {
         toast.error(result?.message || "Failed to place order. Please try again.");

@@ -23,7 +23,11 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     if (user) {
-      router.replace("/dashboard");
+      router.replace(
+        String(user.role || "").toLowerCase() === "staff"
+          ? "/staff-dashboard"
+          : "/owner-dashboard"
+      );
     }
     if (!email || !token) {
       toast.error("Invalid password reset session. Please request a new OTP.");

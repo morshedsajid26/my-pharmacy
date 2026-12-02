@@ -27,7 +27,11 @@ export default function ForgotPasswordPage() {
 
   useEffect(() => {
     if (user) {
-      router.replace("/dashboard");
+      router.replace(
+        String(user.role || "").toLowerCase() === "staff"
+          ? "/staff-dashboard"
+          : "/owner-dashboard"
+      );
     }
   }, [user, router]);
 

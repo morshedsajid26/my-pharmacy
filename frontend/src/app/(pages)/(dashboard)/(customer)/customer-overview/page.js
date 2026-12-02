@@ -84,7 +84,7 @@ export default function CustomerDashboardOverviewPage() {
       title: "Order History & Tracking",
       description:
         "Monitor active deliveries and view itemized receipts from previous purchases.",
-      href: "/orders",
+      href: "/customer-orders",
       icon: ShoppingBag,
       badge: "Orders",
     },
@@ -92,7 +92,7 @@ export default function CustomerDashboardOverviewPage() {
       title: "Upload Prescription",
       description:
         "Submit a photo of your prescription for direct verification by our licensed pharmacist.",
-      href: "/prescriptions",
+      href: "/customer-prescriptions",
       icon: FileText,
       badge: "Clinical Desk",
     },

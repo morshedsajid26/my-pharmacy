@@ -60,7 +60,7 @@ export default function PremiumHero({
       return FALLBACK_DEALS;
     }
     const discounted = medicines.filter(
-      (m) => m && Number(m.onlineDiscountPercent) > 0 && Number(m.stock) > 0
+      (m) => m && Number(m.onlineDiscountPercent) > 0 && Number(m.stock) > 0,
     );
     const inStock = medicines.filter((m) => m && Number(m.stock) > 0);
     const pool = [...discounted, ...inStock, ...medicines];
@@ -248,7 +248,7 @@ export default function PremiumHero({
 
               {customer ? (
                 <Link
-                  href="/prescriptions"
+                  href="/customer-prescriptions"
                   className="inline-flex items-center justify-center gap-2 bg-white hover:bg-medical-blue-50/60 text-slate-800 border border-slate-200 hover:border-medical-blue-300 px-6 py-3.5 rounded-xl font-bold text-sm shadow-2xs transition-all cursor-pointer"
                 >
                   <FileText className="w-4 h-4 text-medical-blue-600" />
@@ -276,15 +276,20 @@ export default function PremiumHero({
             <div className="pt-1 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-semibold text-slate-500">
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-medical-blue-600" />
-                <span className="text-slate-800 font-bold">100%</span> Genuine Supply
+                <span className="text-slate-800 font-bold">100%</span> Genuine
+                Supply
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Thermometer className="w-4 h-4 text-teal-600" />
-                <span className="text-slate-800 font-bold">&lt; 25°C</span> Cold-Chain
+                <span className="text-slate-800 font-bold">&lt; 25°C</span>{" "}
+                Cold-Chain
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Truck className="w-4 h-4 text-emerald-600" />
-                Free Delivery <span className="text-slate-800 font-bold">৳{minFreeOrder}+</span>
+                Free Delivery{" "}
+                <span className="text-slate-800 font-bold">
+                  ৳{minFreeOrder}+
+                </span>
               </span>
             </div>
           </div>
@@ -307,7 +312,11 @@ export default function PremiumHero({
             {/* Gently Bobbing Floating Trust Chips */}
             <motion.div
               animate={{ y: [-6, 6, -6] }}
-              transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
+              transition={{
+                duration: 4.5,
+                repeat: Infinity,
+                ease: "easeInOut",
+              }}
               className="hidden sm:flex absolute top-2 right-2 z-20 bg-white/95 backdrop-blur-md border border-emerald-200/80 rounded-full px-3 py-1.5 shadow-md items-center gap-1.5"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
@@ -318,7 +327,11 @@ export default function PremiumHero({
 
             <motion.div
               animate={{ y: [6, -6, 6] }}
-              transition={{ duration: 5.2, repeat: Infinity, ease: "easeInOut" }}
+              transition={{
+                duration: 5.2,
+                repeat: Infinity,
+                ease: "easeInOut",
+              }}
               className="hidden sm:flex absolute bottom-2 left-2 z-20 bg-white/95 backdrop-blur-md border border-medical-blue-200/80 rounded-full px-3 py-1.5 shadow-md items-center gap-1.5"
             >
               <PackageCheck className="w-3.5 h-3.5 text-medical-blue-600" />
@@ -552,7 +565,7 @@ export default function PremiumHero({
                               {step}
                             </span>
                           </motion.div>
-                        )
+                        ),
                       )}
                     </div>
 
@@ -560,7 +573,9 @@ export default function PremiumHero({
                       <span className="text-emerald-700">
                         Free Delivery on orders ৳{minFreeOrder}+
                       </span>
-                      <span className="text-slate-400 font-mono">45–60 min</span>
+                      <span className="text-slate-400 font-mono">
+                        45–60 min
+                      </span>
                     </div>
                   </motion.div>
                 )}

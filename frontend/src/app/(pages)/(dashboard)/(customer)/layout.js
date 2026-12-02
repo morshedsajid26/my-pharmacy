@@ -22,7 +22,7 @@ export default function CustomerDashboardLayout({ children }) {
           router.replace(
             String(user.role || "").toLowerCase() === "staff"
               ? "/staff-dashboard"
-              : "/dashboard"
+              : "/owner-dashboard"
           );
         } else {
           router.replace("/login");

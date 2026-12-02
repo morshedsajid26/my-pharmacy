@@ -368,7 +368,7 @@ export default function ViewStaffPage() {
           This staff member may have been removed or the ID is invalid.
         </p>
         <Link
-          href="/staff-management"
+          href="/owner-staff-management"
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-medical-blue-600 text-white font-bold text-xs"
         >
           <ArrowLeft size={14} />
@@ -385,7 +385,7 @@ export default function ViewStaffPage() {
       {/* Back Link & Top Actions */}
       <div className="flex items-center justify-between gap-3">
         <Link
-          href="/staff-management"
+          href="/owner-staff-management"
           className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-medical-blue-600 transition-colors"
         >
           <ArrowLeft size={15} />

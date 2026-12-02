@@ -39,11 +39,11 @@ export function useLogin() {
       toast.success("Login successful! Redirecting...", { id: "auth-toast" });
       setTimeout(() => {
         if (result.role === "customer") {
-          router.replace("/overview");
+          router.replace("/customer-overview");
         } else if (result.role === "staff") {
           router.replace("/staff-dashboard");
         } else {
-          router.replace("/dashboard");
+          router.replace("/owner-dashboard");
         }
       }, 600);
     },
@@ -60,10 +60,10 @@ export function useLogin() {
         if (String(user.role || "").toLowerCase() === "staff") {
           router.replace("/staff-dashboard");
         } else {
-          router.replace("/dashboard");
+          router.replace("/owner-dashboard");
         }
       } else if (customer) {
-        router.replace("/overview");
+        router.replace("/customer-overview");
       }
     }
   }, [user, customer, loginMutation.isPending, router]);

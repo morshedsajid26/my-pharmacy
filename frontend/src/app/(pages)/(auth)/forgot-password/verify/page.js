@@ -18,7 +18,11 @@ export default function VerifyOTPPage() {
 
   useEffect(() => {
     if (user) {
-      router.replace("/dashboard");
+      router.replace(
+        String(user.role || "").toLowerCase() === "staff"
+          ? "/staff-dashboard"
+          : "/owner-dashboard"
+      );
     }
     if (!email) {
       toast.error("Invalid access. Please enter your email first.");

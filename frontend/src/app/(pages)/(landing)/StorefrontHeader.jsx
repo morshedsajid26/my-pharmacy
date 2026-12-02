@@ -109,7 +109,7 @@ export default function StorefrontHeader({
 
           {staffUser ? (
             <Link
-              href="/dashboard"
+              href={String(staffUser.role || "").toLowerCase() === "staff" ? "/staff-dashboard" : "/owner-dashboard"}
               className="flex items-center gap-2.5 bg-slate-50 hover:bg-slate-100 py-1.5 px-3 rounded-lg border border-slate-200 transition-colors cursor-pointer"
               title="Go to Admin Dashboard"
             >
@@ -137,7 +137,7 @@ export default function StorefrontHeader({
             </Link>
           ) : customer ? (
             <Link
-              href="/overview"
+              href="/customer-overview"
               className="flex items-center gap-2.5 bg-slate-50 hover:bg-slate-100 py-1.5 px-3 rounded-lg border border-slate-200 transition-colors cursor-pointer"
               title="Customer Portal"
             >

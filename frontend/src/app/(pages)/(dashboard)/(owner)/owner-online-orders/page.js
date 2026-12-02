@@ -971,7 +971,7 @@ export default function OnlineOrdersPage() {
                   Create a staff account first to assign deliveries, or you can still ship without assigning a staff member.
                 </p>
                 <Link
-                  href="/staff-management"
+                  href="/owner-staff-management"
                   className="inline-block font-bold text-medical-blue-700 underline"
                 >
                   Go to Staff Management →
