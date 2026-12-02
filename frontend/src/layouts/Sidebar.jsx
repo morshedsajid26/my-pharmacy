@@ -19,6 +19,8 @@ import {
   Heart,
   FileText,
   PackageCheck,
+  Settings,
+  User,
 } from "lucide-react";
 import { cn } from "../utils/cn";
 import { useUI } from "../context/UIContext";
@@ -43,9 +45,16 @@ const ownerMenuItems = [
 
 const staffMenuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/staff-dashboard" },
-  { icon: ShoppingCart, label: "Sales (POS)", path: "/sales" },
-  { icon: Pill, label: "Medicines", path: "/medicines" },
+  { icon: ShoppingCart, label: "Sales (POS)", path: "/staff-sales" },
+  { icon: Pill, label: "Medicines", path: "/staff-medicines" },
   { icon: PackageCheck, label: "Assigned Orders", path: "/assigned-orders" },
+];
+
+const customerMenuItems = [
+  { icon: LayoutDashboard, label: "Overview", path: "/overview" },
+  { icon: ShoppingBag, label: "Order History", path: "/orders" },
+  { icon: FileText, label: "Prescriptions", path: "/prescriptions" },
+  { icon: User, label: "Account Profile", path: "/profile" },
 ];
 
 export function Sidebar() {
@@ -54,11 +63,17 @@ export function Sidebar() {
     setIsSidebarOpen,
     isSidebarCollapsed,
   } = useUI();
-  const { user } = useAuth();
+  const { user, customer } = useAuth();
   const pathname = usePathname();
 
-  const isStaffUser = String(user?.role || "").toLowerCase() === "staff";
-  const menuItems = isStaffUser ? staffMenuItems : ownerMenuItems;
+  const isCustomer = !user && !!customer;
+  const isStaffUser = !!user && String(user?.role || "").toLowerCase() === "staff";
+  const activeAccount = isCustomer ? customer : user;
+  const menuItems = isCustomer
+    ? customerMenuItems
+    : isStaffUser
+      ? staffMenuItems
+      : ownerMenuItems;
 
   const { pendingCount: pendingOrdersCount } = usePendingOrdersCount();
 
@@ -93,7 +108,7 @@ export function Sidebar() {
                   S&amp;S <span className="text-medical-blue-600">Pharmacy</span>
                 </span>
                 <span className="text-[10px] text-slate-400 font-medium mt-0.5">
-                  {isStaffUser ? "Staff Portal" : "Management Console"}
+                  {isCustomer ? "Customer Portal" : isStaffUser ? "Staff Portal" : "Management Console"}
                 </span>
               </div>
             )}
@@ -168,27 +183,34 @@ export function Sidebar() {
         <div className="p-3.5 mt-auto border-t border-slate-200 bg-slate-50/60 overflow-hidden">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-medical-blue-600 shrink-0 flex items-center justify-center text-white text-xs font-bold overflow-hidden">
-              {user?.profilePicture ? (
+              {activeAccount?.profilePicture ? (
                 <img
-                  src={user.profilePicture}
+                  src={activeAccount.profilePicture}
                   alt="Profile"
                   className="w-full h-full object-cover"
                 />
               ) : (
-                user?.name?.charAt(0) || "U"
+                (activeAccount?.name?.charAt(0) || (isCustomer ? "C" : "U")).toUpperCase()
               )}
             </div>
             {!isSidebarCollapsed && (
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-slate-900 truncate">
-                  {user?.name || "Admin User"}
+                  {activeAccount?.name ||
+                    (isCustomer ? "Customer" : isStaffUser ? "Staff Member" : "Admin User")}
                 </p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <span className="text-[10px] font-medium text-slate-500">
-                    Online
+                {isCustomer ? (
+                  <span className="text-[10px] font-medium text-slate-500 block mt-0.5">
+                    Customer Account
                   </span>
-                </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span className="text-[10px] font-medium text-slate-500">
+                      Online
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>

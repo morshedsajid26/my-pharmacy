@@ -7,20 +7,42 @@ import {
   Menu,
   X,
   LogOut,
+  ShoppingBag,
   PanelLeftClose,
   PanelLeft,
   ExternalLink,
 } from "lucide-react";
+import toast from "react-hot-toast";
 import { useUI } from "../context/UIContext";
 import { useAuth } from "../context/AuthContext";
+import { useCart } from "@/context/CartContext";
 
 export function Navbar() {
   const { toggleSidebar, isSidebarOpen, isSidebarCollapsed, toggleCollapse } =
     useUI();
-  const { user, logout } = useAuth();
+  const { user, customer, logout, logoutCustomer } = useAuth();
+  const { cart, setIsCartOpen } = useCart();
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
+
+  const isCustomer = !user && !!customer;
+  const isStaff = !!user && String(user?.role || "").toLowerCase() === "staff";
+  const activeAccount = isCustomer ? customer : user;
+  const cartCount = cart.length;
+
+  const handleSignOut = async () => {
+    setIsDropdownOpen(false);
+    if (isCustomer) {
+      try {
+        await logoutCustomer();
+      } catch {
+        toast.error("Sign out failed");
+      }
+    } else {
+      logout();
+    }
+  };
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -70,14 +92,34 @@ export function Navbar() {
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-3 ml-auto">
-        <Link
-          href="/"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 transition-colors"
-        >
-          <span>Storefront</span>
-          <ExternalLink size={12} className="text-slate-400" />
-        </Link>
+      <div className="flex items-center gap-2.5 sm:gap-3 ml-auto">
+        {isCustomer ? (
+          <>
+            <Link
+              href="/shop"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 transition-colors"
+            >
+              <span>Browse Store</span>
+              <ExternalLink size={12} className="text-slate-400" />
+            </Link>
+
+            <button
+              onClick={() => setIsCartOpen(true)}
+              className="relative inline-flex items-center gap-1.5 px-3 py-1.5 text-medical-blue-700 bg-medical-blue-50 hover:bg-medical-blue-100/80 border border-medical-blue-200/60 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <ShoppingBag size={15} />
+              <span className="font-mono font-bold">{cartCount}</span>
+            </button>
+          </>
+        ) : (
+          <Link
+            href="/"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 transition-colors"
+          >
+            <span>Storefront</span>
+            <ExternalLink size={12} className="text-slate-400" />
+          </Link>
+        )}
 
         {/* Profile Dropdown Container */}
         <div className="relative" ref={dropdownRef}>
@@ -87,19 +129,27 @@ export function Navbar() {
           >
             <div className="text-right hidden sm:block">
               <p className="text-xs font-bold text-slate-900 leading-none group-hover:text-medical-blue-600 transition-colors">
-                {user?.name || "Admin User"}
+                {activeAccount?.name || (isCustomer ? "Customer" : isStaff ? "Staff Member" : "Admin User")}
               </p>
               <p className="text-[10px] font-medium text-slate-400 mt-1 capitalize">
-                {user?.role || "Operator"}
+                {isCustomer ? "Patient Account" : (user?.role || "Operator")}
               </p>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-medical-blue-50 border border-medical-blue-200/80 flex items-center justify-center text-medical-blue-700 font-bold text-xs overflow-hidden transition-colors cursor-pointer">
-              {user?.profilePicture ? (
+            <div
+              className={
+                isCustomer && !activeAccount?.profilePicture
+                  ? "w-8 h-8 rounded-lg bg-medical-blue-600 text-white flex items-center justify-center font-bold text-xs overflow-hidden transition-colors cursor-pointer"
+                  : "w-8 h-8 rounded-lg bg-medical-blue-50 border border-medical-blue-200/80 flex items-center justify-center text-medical-blue-700 font-bold text-xs overflow-hidden transition-colors cursor-pointer"
+              }
+            >
+              {activeAccount?.profilePicture ? (
                 <img
-                  src={user.profilePicture}
+                  src={activeAccount.profilePicture}
                   alt="Profile"
                   className="w-full h-full object-cover"
                 />
+              ) : isCustomer ? (
+                customer?.name?.charAt(0).toUpperCase() || "C"
               ) : user?.name ? (
                 user.name
                   .split(" ")
@@ -118,26 +168,27 @@ export function Navbar() {
             <div className="absolute right-0 top-11 mt-1 w-48 bg-white border border-slate-200/90 rounded-xl shadow-lg py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
               <div className="px-3.5 py-2 border-b border-slate-100">
                 <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
-                  {String(user?.role || "").toLowerCase() === "staff" ? "Staff Account" : "Owner Account"}
+                  {isCustomer ? "Account Menu" : isStaff ? "Staff Account" : "Owner Account"}
                 </p>
               </div>
 
-              {String(user?.role || "").toLowerCase() !== "staff" && (
-                <Link
-                  href="/settings"
-                  onClick={() => setIsDropdownOpen(false)}
-                  className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-medical-blue-600 font-medium transition-colors"
-                >
-                  <Settings size={14} className="text-slate-400" />
-                  <span>System Settings</span>
-                </Link>
-              )}
+              <Link
+                href={isCustomer ? "/profile" : isStaff ? "/staff-settings" : "/settings"}
+                onClick={() => setIsDropdownOpen(false)}
+                className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-medical-blue-600 font-medium transition-colors"
+              >
+                <Settings size={14} className="text-slate-400" />
+                <span>
+                  {isCustomer
+                    ? "Personal Details"
+                    : isStaff
+                      ? "Account Settings"
+                      : "System Settings"}
+                </span>
+              </Link>
 
               <button
-                onClick={() => {
-                  setIsDropdownOpen(false);
-                  logout();
-                }}
+                onClick={handleSignOut}
                 className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 font-semibold transition-colors border-t border-slate-100"
               >
                 <LogOut size={14} />

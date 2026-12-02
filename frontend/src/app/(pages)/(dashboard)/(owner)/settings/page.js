@@ -8,6 +8,7 @@ import { Button } from "@/components/Button";
 import Password from "@/components/Password";
 import { Camera, Save, Loader2, Shield, Trash2, Edit2, X, Settings, Truck, ShoppingBag, Globe, MapPin, Crosshair, ExternalLink } from "lucide-react";
 import toast from "react-hot-toast";
+import Cookies from "js-cookie";
 import { getCurrentDevicePosition, reverseGeocode } from "@/lib/locationUtils";
 
 export default function SettingsPage() {
@@ -19,6 +20,7 @@ export default function SettingsPage() {
   // Account settings state
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [profilePicture, setProfilePicture] = useState("");
@@ -60,7 +62,7 @@ export default function SettingsPage() {
       try {
         const [profileRes, storeSettingsRes] = await Promise.all([
           api.get("/auth/me").catch(() => api.get("/auth/profile")),
-          api.get("/owner/settings")
+          api.get("/owner/settings"),
         ]);
         
         const fullUser = profileRes?.user || profileRes?.customer || profileRes?.data?.user;
@@ -71,11 +73,13 @@ export default function SettingsPage() {
           const data = {
             name: fullUser.name || "",
             email: fullUser.email || "",
+            phone: fullUser.phone || "",
             profilePicture: fullUser.profilePicture || "",
             password: "",
           };
           setName(data.name);
           setEmail(data.email);
+          setPhone(data.phone);
           setProfilePicture(data.profilePicture);
           setPassword("");
           setConfirmPassword("");
@@ -163,6 +167,7 @@ export default function SettingsPage() {
     if (originalData) {
       setName(originalData.name);
       setEmail(originalData.email);
+      setPhone(originalData.phone || "");
       setProfilePicture(originalData.profilePicture);
     }
     setPassword("");
@@ -251,6 +256,11 @@ export default function SettingsPage() {
       return;
     }
 
+    if (password && password.length < 6) {
+      toast.error("Password must be at least 6 characters");
+      return;
+    }
+
     if (password && password !== confirmPassword) {
       toast.error("Passwords do not match");
       return;
@@ -259,8 +269,9 @@ export default function SettingsPage() {
     setIsSaving(true);
     try {
       const payload = {
-        name,
-        email,
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
         profilePicture,
       };
 
@@ -281,10 +292,22 @@ export default function SettingsPage() {
       if (result.success || result.user) {
         const updatedUser = result.user || result.customer;
         setUser(updatedUser);
+
+        if (typeof window !== "undefined") {
+          localStorage.setItem("user", JSON.stringify(updatedUser));
+          if (result.token) {
+            localStorage.setItem("token", result.token);
+          }
+        }
+        if (result.token) {
+          Cookies.set("token", result.token, { expires: 7, path: "/" });
+          Cookies.set("session", result.token, { expires: 7, path: "/" });
+        }
         
         const updatedSnapshot = {
           name: updatedUser.name || "",
           email: updatedUser.email || "",
+          phone: updatedUser.phone || "",
           profilePicture: updatedUser.profilePicture || "",
           password: "",
         };
@@ -496,31 +519,55 @@ export default function SettingsPage() {
                   required
                 />
                 <InputField
-                  label="Email Address"
-                  type="email"
-                  placeholder="operator@pharmacy.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  readonly={!isEditing}
-                  inputClass={`rounded-lg transition-colors ${!isEditing ? "bg-slate-50 border-slate-100 text-slate-500 cursor-not-allowed" : "bg-white"}`}
-                  required
-                />
-                <Password
-                  label="New Password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  label="Phone Number"
+                  type="tel"
+                  placeholder="01XXXXXXXXX"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
                   readonly={!isEditing}
                   inputClass={`rounded-lg transition-colors ${!isEditing ? "bg-slate-50 border-slate-100 text-slate-500 cursor-not-allowed" : "bg-white"}`}
                 />
-                <Password
-                  label="Confirm Password"
-                  placeholder="••••••••"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  readonly={!isEditing}
-                  inputClass={`rounded-lg transition-colors ${!isEditing ? "bg-slate-50 border-slate-100 text-slate-500 cursor-not-allowed" : "bg-white"}`}
-                />
+                <div className="sm:col-span-2">
+                  <InputField
+                    label="Email Address"
+                    type="email"
+                    placeholder="operator@pharmacy.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    readonly={!isEditing}
+                    inputClass={`rounded-lg transition-colors ${!isEditing ? "bg-slate-50 border-slate-100 text-slate-500 cursor-not-allowed" : "bg-white"}`}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 space-y-3">
+                <div>
+                  <h4 className="text-sm font-extrabold text-slate-900">Change Password</h4>
+                  <p className="text-[11px] text-slate-400 font-medium">
+                    Leave blank if you don&apos;t want to change your current password.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Password
+                    label="New Password"
+                    name="password"
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    readonly={!isEditing}
+                    inputClass={`rounded-lg transition-colors ${!isEditing ? "bg-slate-50 border-slate-100 text-slate-500 cursor-not-allowed" : "bg-white"}`}
+                  />
+                  <Password
+                    label="Confirm Password"
+                    name="password_confirmation"
+                    placeholder="••••••••"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    readonly={!isEditing}
+                    inputClass={`rounded-lg transition-colors ${!isEditing ? "bg-slate-50 border-slate-100 text-slate-500 cursor-not-allowed" : "bg-white"}`}
+                  />
+                </div>
               </div>
 
               {/* Store Location Section (GPS Only) */}

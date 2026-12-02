@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { CustomerSidebar } from "@/layouts/CustomerSidebar";
-import { CustomerNavbar } from "@/layouts/CustomerNavbar";
+import { Sidebar } from "@/layouts/Sidebar";
+import { Navbar } from "@/layouts/Navbar";
 import { useUI } from "@/context/UIContext";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/utils/cn";
@@ -19,7 +19,11 @@ export default function CustomerDashboardLayout({ children }) {
     if (!loading) {
       if (!customer) {
         if (user) {
-          router.replace("/dashboard");
+          router.replace(
+            String(user.role || "").toLowerCase() === "staff"
+              ? "/staff-dashboard"
+              : "/dashboard"
+          );
         } else {
           router.replace("/login");
         }
@@ -44,14 +48,14 @@ export default function CustomerDashboardLayout({ children }) {
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
-      <CustomerSidebar customer={customer} />
+      <Sidebar />
       <div 
         className={cn(
           "flex-1 flex flex-col transition-all duration-300 min-w-0",
           isSidebarCollapsed ? "lg:ml-20" : "lg:ml-64"
         )}
       >
-        <CustomerNavbar customer={customer} />
+        <Navbar />
         <main className="p-4 md:p-8 flex-1">
           {/* We pass the customer to children using React Context or cloneElement, but since children are page components in App Router, they will fetch their own data or use a Provider. */}
           {children}

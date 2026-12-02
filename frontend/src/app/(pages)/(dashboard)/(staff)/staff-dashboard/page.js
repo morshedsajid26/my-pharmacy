@@ -72,7 +72,7 @@ export default function StaffDashboardPage() {
             <span>Refresh</span>
           </button>
           <Link
-            href="/sales"
+            href="/staff-sales"
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-medical-blue-600 hover:bg-medical-blue-700 text-white font-bold text-xs shadow-sm transition-colors"
           >
             <ShoppingCart size={14} />
@@ -145,7 +145,7 @@ export default function StaffDashboardPage() {
       {/* Quick Navigation Shortcuts */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Link
-          href="/sales"
+          href="/staff-sales"
           className="group bg-white rounded-2xl border border-slate-200/90 hover:border-medical-blue-400 hover:shadow-md p-5 flex items-center justify-between transition-all"
         >
           <div className="flex items-center gap-3.5">
@@ -161,7 +161,7 @@ export default function StaffDashboardPage() {
         </Link>
 
         <Link
-          href="/medicines"
+          href="/staff-medicines"
           className="group bg-white rounded-2xl border border-slate-200/90 hover:border-teal-400 hover:shadow-md p-5 flex items-center justify-between transition-all"
         >
           <div className="flex items-center gap-3.5">

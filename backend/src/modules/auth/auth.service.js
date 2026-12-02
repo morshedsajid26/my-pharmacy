@@ -194,7 +194,7 @@ export const loginCustomerUser = async (credentials) => {
   return unifiedLogin(credentials);
 };
 
-export const updateUserProfile = async (currentUser, { name, email, password, profilePicture, address }) => {
+export const updateUserProfile = async (currentUser, { name, email, phone, password, profilePicture, address }) => {
   const userId = currentUser.id;
 
   if (currentUser.type === 'customer' || currentUser.role === 'customer') {
@@ -253,17 +253,30 @@ export const updateUserProfile = async (currentUser, { name, email, password, pr
     };
   }
 
-  if (email && email !== currentUser.email) {
-    const existing = await prisma.user.findUnique({ where: { email } });
-    if (existing && existing.id !== userId) {
+  const cleanEmail = email !== undefined ? String(email).trim().toLowerCase() : undefined;
+
+  if (cleanEmail && cleanEmail !== String(currentUser.email || '').toLowerCase()) {
+    const existing = await prisma.user.findFirst({
+      where: {
+        email: { equals: cleanEmail, mode: 'insensitive' },
+        NOT: { id: userId },
+      },
+    });
+    if (existing) {
       throw new Error('Email is already registered by another account');
     }
   }
 
   const updateData = {};
-  if (name !== undefined) updateData.name = name;
-  if (email !== undefined) updateData.email = email;
-  if (password !== undefined && password.trim() !== '') {
+  if (name !== undefined && String(name).trim() !== '') updateData.name = String(name).trim();
+  if (cleanEmail !== undefined && cleanEmail !== '') updateData.email = cleanEmail;
+  if (phone !== undefined) {
+    updateData.phone = phone && String(phone).trim() !== '' ? String(phone).trim() : null;
+  }
+  if (password !== undefined && String(password).trim() !== '') {
+    if (String(password).length < 6) {
+      throw new Error('Password must be at least 6 characters');
+    }
     updateData.password = await bcrypt.hash(password, 10);
   }
   if (profilePicture !== undefined) updateData.profilePicture = profilePicture;
@@ -271,17 +284,21 @@ export const updateUserProfile = async (currentUser, { name, email, password, pr
   const updatedUser = await prisma.user.update({
     where: { id: userId },
     data: updateData,
-    select: { id: true, name: true, email: true, role: true, profilePicture: true },
+    select: { id: true, name: true, email: true, phone: true, role: true, profilePicture: true },
   });
+
+  const normalizedRole =
+    String(updatedUser.role || '').toLowerCase() === 'staff' ? 'staff' : 'owner';
+  const userPayload = { ...updatedUser, role: normalizedRole };
 
   const token = generateToken({
     id: updatedUser.id,
     email: updatedUser.email,
-    role: updatedUser.role,
+    role: normalizedRole,
     type: 'user',
   });
 
-  return { token, user: updatedUser };
+  return { token, user: userPayload };
 };
 
 export const checkCustomerExistsService = async ({ phone, email }) => {
