@@ -39,9 +39,10 @@ import {
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
-import api from "@/lib/api";
-import { usePublicMedicines } from "@/hooks/useMedicines";
-import { useStorefrontSettings } from "@/hooks/useSettings";
+import { usePublicMedicines } from "@/hooks/public/usePublicMedicines";
+import { useStorefrontSettings } from "@/hooks/public/useStorefrontSettings";
+import { useCustomerWishlist } from "@/hooks/customer/useCustomerWishlist";
+import { useCustomerOrders } from "@/hooks/customer/useCustomerOrders";
 import toast from "react-hot-toast";
 import OTPInput from "@/components/OTPInput";
 import StorefrontHeader from "../app/(pages)/(landing)/StorefrontHeader";
@@ -106,13 +107,21 @@ export default function StorefrontClient({
   const [viewingMedicine, setViewingMedicine] = useState(null);
   const [authMode, setAuthMode] = useState("login"); // "login" | "signup"
 
-  // Orders & Checkout State
-  const [customerOrders, setCustomerOrders] = useState([]);
-  const [ordersLoading, setOrdersLoading] = useState(false);
-
-  // Wishlist requests state
-  const [wishlist, setWishlist] = useState([]);
-  const [wishlistLoading, setWishlistLoading] = useState(false);
+  // Orders & Wishlist hooks
+  const {
+    wishlist,
+    isLoading: wishlistQueryLoading,
+    addRequest,
+    removeRequest,
+  } = useCustomerWishlist();
+  const {
+    orders: queryCustomerOrders,
+    isLoading: ordersLoading,
+    refetch: refetchOrders,
+  } = useCustomerOrders();
+  const customerOrders = customer ? queryCustomerOrders : [];
+  const [wishlistSubmitting, setWishlistSubmitting] = useState(false);
+  const wishlistLoading = wishlistQueryLoading || wishlistSubmitting;
 
   // Auth Form State
   const [authName, setAuthName] = useState("");
@@ -128,24 +137,6 @@ export default function StorefrontClient({
 
   // FAQ Accordion State
   const [openFaq, setOpenFaq] = useState(null);
-
-  // Load customer wishlist requests
-  useEffect(() => {
-    async function loadWishlist() {
-      if (customer) {
-        try {
-          const res = await api.get("/user/requests/wishlist");
-          const list = res?.data !== undefined ? res.data : res;
-          setWishlist(Array.isArray(list) ? list : []);
-        } catch (e) {
-          console.error("Failed to load customer wishlist:", e);
-        }
-      } else {
-        setWishlist([]);
-      }
-    }
-    loadWishlist();
-  }, [customer]);
 
   // Get unique categories list
   const categories = ["All", ...new Set(medicines.map((m) => m.category))];
@@ -180,28 +171,18 @@ export default function StorefrontClient({
       return toast.error("Please Sign In to request a restock");
     }
 
-    setWishlistLoading(true);
+    setWishlistSubmitting(true);
     try {
       const isRequested = wishlist.includes(medId);
       if (isRequested) {
-        const res = await api.delete(`/user/requests/${medId}`);
-        if (res.success || !res.error) {
-          setWishlist((prev) => prev.filter((id) => id !== medId));
-          toast.success("Restock request cancelled successfully.");
-        }
+        await removeRequest(medId);
       } else {
-        const res = await api.post("/user/requests", { medicineId: medId });
-        if (res.success || !res.error) {
-          setWishlist((prev) => [...prev, medId]);
-          toast.success(
-            "Restock request submitted! We will notify you when restocked.",
-          );
-        }
+        await addRequest(medId);
       }
-    } catch (error) {
-      toast.error(error.message || "Failed to process request");
+    } catch {
+      // Error toasted in useCustomerWishlist hook
     } finally {
-      setWishlistLoading(false);
+      setWishlistSubmitting(false);
     }
   };
 
@@ -285,7 +266,6 @@ export default function StorefrontClient({
   const handleLogout = async () => {
     try {
       await logoutCustomer();
-      setCustomerOrders([]);
     } catch (e) {
       toast.error("Logout failed");
     }
@@ -300,28 +280,12 @@ export default function StorefrontClient({
     setGeneratedOtp("");
   };
 
-  // Load Order History for active customer
-  const loadOrders = async () => {
-    if (!customer) return;
-    setOrdersLoading(true);
-    try {
-      const res = await api.get("/user/orders/my-orders");
-      const orders = res?.data !== undefined ? res.data : res;
-      setCustomerOrders(Array.isArray(orders) ? orders : []);
-    } catch (e) {
-      toast.error(e.message || "Failed to load orders");
-    } finally {
-      setOrdersLoading(false);
-    }
-  };
-
-
   // Trigger loading orders when orders modal opens
   useEffect(() => {
     if (isOrdersModalOpen && customer) {
-      loadOrders();
+      refetchOrders();
     }
-  }, [isOrdersModalOpen, customer]);
+  }, [isOrdersModalOpen, customer, refetchOrders]);
 
   const totalItems = cart.length;
 

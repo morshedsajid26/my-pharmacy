@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import { Toaster } from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
-import { useStaffDashboard, useStaffAssignedOrders } from "@/hooks/useOnlineOrders";
+import { useStaffDashboard } from "@/hooks/staff/useStaffDashboard";
+import { useStaffAssignedOrders } from "@/hooks/staff/useStaffAssignedOrders";
 import { parseLocationFromAddress } from "@/lib/locationUtils";
 
 export default function StaffDashboardPage() {

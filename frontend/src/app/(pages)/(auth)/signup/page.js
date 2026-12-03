@@ -7,11 +7,11 @@ import { UserPlus, Loader2, PlusCircle, CheckCircle } from "lucide-react";
 import InputField from "@/components/InputField";
 import Password from "@/components/Password";
 import { Button } from "@/components/Button";
-import api from "@/lib/api";
 import toast from "react-hot-toast";
 import OTPInput from "@/components/OTPInput";
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { useSignup } from "@/hooks/auth/useSignup";
 
 export default function SignupPage() {
   const [name, setName] = useState("");
@@ -27,6 +27,7 @@ export default function SignupPage() {
   
   const router = useRouter();
   const { user, registerCustomer } = useAuth();
+  const { checkCustomerExists, sendVerificationOtp } = useSignup();
 
   useEffect(() => {
     if (user) {
@@ -54,7 +55,7 @@ export default function SignupPage() {
     
     try {
       // Check if number or email is already registered before generating OTP
-      const check = await api.post("/auth/customer/check", { phone, email });
+      const check = await checkCustomerExists({ phone, email });
       if (check.exists) {
         setIsSubmitting(false);
         return toast.error(`${check.field === 'phone' ? 'Mobile number' : 'Email address'} is already registered!`);
@@ -65,7 +66,7 @@ export default function SignupPage() {
       generatedOtpRef.current = code;
       
       // Send real email
-      await api.post("/otp/send-verification", { email, otp: code });
+      await sendVerificationOtp({ email, otp: code });
       
       setOtpStep(true);
       toast.success(`Verification code sent to your email!`, { duration: 6000 });

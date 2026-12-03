@@ -18,7 +18,7 @@ import {
   Calendar,
 } from "lucide-react";
 import { Toaster } from "react-hot-toast";
-import { useStaff } from "@/hooks/useStaff";
+import { useStaff } from "@/hooks/owner/useStaff";
 import { Table } from "@/components/Table";
 import { Modal } from "@/components/Modal";
 import { Button } from "@/components/Button";

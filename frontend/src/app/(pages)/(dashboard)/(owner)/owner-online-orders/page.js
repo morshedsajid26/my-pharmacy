@@ -24,8 +24,8 @@ import {
   Clock,
 } from "lucide-react";
 import { Toaster } from "react-hot-toast";
-import { useOnlineOrders } from "@/hooks/useOnlineOrders";
-import { useStaff } from "@/hooks/useStaff";
+import { useOnlineOrders } from "@/hooks/owner/useOnlineOrders";
+import { useStaff } from "@/hooks/owner/useStaff";
 import { Table } from "@/components/Table";
 import { OrderStatusBadge, normalizeOrderStatus as normalizeStatus } from "@/components/OrderStatusBadge";
 import { parseLocationFromAddress } from "@/lib/locationUtils";

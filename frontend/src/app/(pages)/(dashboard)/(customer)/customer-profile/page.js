@@ -22,7 +22,7 @@ import {
   ExternalLink
 } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
-import { useAuth } from "@/context/AuthContext";
+import { useCustomerProfile } from "@/hooks/customer/useCustomerProfile";
 import { 
   getCurrentDevicePosition, 
   reverseGeocode, 
@@ -34,7 +34,12 @@ import {
 
 export default function ProfilePage() {
   const router = useRouter();
-  const { customer, loading: loadingCustomer, updateProfile, logoutCustomer } = useAuth();
+  const {
+    customer,
+    isLoading: loadingCustomer,
+    updateCustomerProfile: updateProfile,
+    logoutCustomer,
+  } = useCustomerProfile();
 
   // Form State
   const [name, setName] = useState("");

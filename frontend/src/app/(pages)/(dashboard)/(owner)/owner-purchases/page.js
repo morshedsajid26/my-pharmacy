@@ -8,8 +8,8 @@ import { Input, Select } from "@/components/FormElements";
 import { Table, TableRow, TableCell } from "@/components/Table";
 import { Modal } from "@/components/Modal";
 import Dropdown from "@/components/Dropdown";
-import { usePurchases } from "@/hooks/usePurchases";
-import { useMedicines } from "@/hooks/useMedicines";
+import { usePurchases } from "@/hooks/owner/usePurchases";
+import { useMedicines } from "@/hooks/owner/useMedicines";
 import toast from "react-hot-toast";
 
 export default function PurchasesPage() {

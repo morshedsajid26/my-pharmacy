@@ -25,7 +25,7 @@ import {
 import { cn } from "../utils/cn";
 import { useUI } from "../context/UIContext";
 import { useAuth } from "../context/AuthContext";
-import { usePendingOrdersCount } from "@/hooks/useOnlineOrders";
+import { usePendingOrdersCount } from "@/hooks/owner/useOnlineOrders";
 
 const ownerMenuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/owner-dashboard" },

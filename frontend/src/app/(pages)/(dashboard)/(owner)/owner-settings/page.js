@@ -2,17 +2,27 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "@/context/AuthContext";
-import api from "@/lib/api";
+import { useOwnerProfile, useOwnerSettings } from "@/hooks/owner/useSettings";
 import InputField from "@/components/InputField";
 import { Button } from "@/components/Button";
 import Password from "@/components/Password";
 import { Camera, Save, Loader2, Shield, Trash2, Edit2, X, Settings, Truck, ShoppingBag, Globe, MapPin, Crosshair, ExternalLink } from "lucide-react";
 import toast from "react-hot-toast";
-import Cookies from "js-cookie";
 import { getCurrentDevicePosition, reverseGeocode } from "@/lib/locationUtils";
 
 export default function SettingsPage() {
-  const { user: authUser, setUser } = useAuth();
+  const { user: authUser } = useAuth();
+  const {
+    profile,
+    isLoading: isLoadingProfile,
+    updateProfile,
+  } = useOwnerProfile();
+  const {
+    settings: storeSettings,
+    isLoading: isLoadingStoreSettings,
+    updateSettings,
+  } = useOwnerSettings();
+  const isLoading = isLoadingProfile || isLoadingStoreSettings;
   
   // Navigation / Tabs State
   const [activeTab, setActiveTab] = useState("account"); // "account" or "storefront"
@@ -52,57 +62,42 @@ export default function SettingsPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [isEditingStorefront, setIsEditingStorefront] = useState(false);
   
-  const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isSavingStorefront, setIsSavingStorefront] = useState(false);
 
-  // Load current user profile and storefront settings from DB on mount
+  // Sync account profile state when loaded
   useEffect(() => {
-    async function loadData() {
-      try {
-        const [profileRes, storeSettingsRes] = await Promise.all([
-          api.get("/auth/me").catch(() => api.get("/auth/profile")),
-          api.get("/owner/settings"),
-        ]);
-        
-        const fullUser = profileRes?.user || profileRes?.customer || profileRes?.data?.user;
-        const storeSettings = storeSettingsRes?.data || storeSettingsRes;
-
-        
-        if (fullUser) {
-          const data = {
-            name: fullUser.name || "",
-            email: fullUser.email || "",
-            phone: fullUser.phone || "",
-            profilePicture: fullUser.profilePicture || "",
-            password: "",
-          };
-          setName(data.name);
-          setEmail(data.email);
-          setPhone(data.phone);
-          setProfilePicture(data.profilePicture);
-          setPassword("");
-          setConfirmPassword("");
-          setOriginalData(data);
-        }
-
-        if (storeSettings) {
-          setMinOrder(storeSettings.minOrderForFreeDelivery ?? 500);
-          setDelCharge(storeSettings.deliveryCharge ?? 20);
-          setDelChargePerKm(storeSettings.deliveryChargePerKm ?? 5);
-          setStoreAddress(storeSettings.storeAddress || "");
-          setStoreLat(storeSettings.storeLat != null ? String(storeSettings.storeLat) : "");
-          setStoreLng(storeSettings.storeLng != null ? String(storeSettings.storeLng) : "");
-        }
-      } catch (error) {
-        console.error("Failed to load settings:", error);
-        toast.error("Failed to load profile or storefront settings");
-      } finally {
-        setIsLoading(false);
-      }
+    if (profile && !isEditing) {
+      const data = {
+        name: profile.name || "",
+        email: profile.email || "",
+        phone: profile.phone || "",
+        profilePicture: profile.profilePicture || "",
+        password: "",
+      };
+      setName(data.name);
+      setEmail(data.email);
+      setPhone(data.phone);
+      setProfilePicture(data.profilePicture);
+      setPassword("");
+      setConfirmPassword("");
+      setOriginalData(data);
     }
-    loadData();
-  }, []);
+  }, [profile, isEditing]);
+
+  // Sync storefront and store location settings when loaded
+  useEffect(() => {
+    if (storeSettings && !isEditingStorefront) {
+      setMinOrder(storeSettings.minOrderForFreeDelivery ?? 500);
+      setDelCharge(storeSettings.deliveryCharge ?? 20);
+      setDelChargePerKm(storeSettings.deliveryChargePerKm ?? 5);
+    }
+    if (storeSettings && !isEditing) {
+      setStoreAddress(storeSettings.storeAddress || "");
+      setStoreLat(storeSettings.storeLat != null ? String(storeSettings.storeLat) : "");
+      setStoreLng(storeSettings.storeLng != null ? String(storeSettings.storeLng) : "");
+    }
+  }, [storeSettings, isEditing, isEditingStorefront]);
 
   // Handle profile image file selection & canvas-based base64 downscaling/compression
   const handleImageChange = (e) => {
@@ -222,7 +217,7 @@ export default function SettingsPage() {
 
       const finalAddr = parts.filter(Boolean).join(", ") || `GPS Location (${storeGpsPrompt.lat}, ${storeGpsPrompt.lng})`;
 
-      await api.put("/owner/settings", {
+      await updateSettings({
         storeAddress: finalAddr,
         storeLat: parseFloat(storeGpsPrompt.lat),
         storeLng: parseFloat(storeGpsPrompt.lng),
@@ -279,31 +274,17 @@ export default function SettingsPage() {
         payload.password = password;
       }
 
-      const [res] = await Promise.all([
-        api.put("/auth/profile", payload),
-        api.put("/owner/settings", {
+      const [result] = await Promise.all([
+        updateProfile(payload),
+        updateSettings({
           storeAddress: storeAddress.trim() || null,
           storeLat: storeLat !== "" ? parseFloat(storeLat) : null,
           storeLng: storeLng !== "" ? parseFloat(storeLng) : null,
         }),
       ]);
-      const result = res?.data || res;
 
-      if (result.success || result.user) {
+      if (result?.success || result?.user) {
         const updatedUser = result.user || result.customer;
-        setUser(updatedUser);
-
-        if (typeof window !== "undefined") {
-          localStorage.setItem("user", JSON.stringify(updatedUser));
-          if (result.token) {
-            localStorage.setItem("token", result.token);
-          }
-        }
-        if (result.token) {
-          Cookies.set("token", result.token, { expires: 7, path: "/" });
-          Cookies.set("session", result.token, { expires: 7, path: "/" });
-        }
-        
         const updatedSnapshot = {
           name: updatedUser.name || "",
           email: updatedUser.email || "",
@@ -344,7 +325,7 @@ export default function SettingsPage() {
         discountTiers: [],
       };
 
-      await api.put("/owner/settings", payload);
+      await updateSettings(payload);
       setIsEditingStorefront(false);
       toast.success("Storefront settings updated successfully!");
     } catch (error) {

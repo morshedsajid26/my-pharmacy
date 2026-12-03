@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { Toaster } from "react-hot-toast";
-import { useStaffAssignedOrders } from "@/hooks/useOnlineOrders";
+import { useStaffAssignedOrders } from "@/hooks/staff/useStaffAssignedOrders";
 import { Table } from "@/components/Table";
 import { OrderStatusBadge } from "@/components/OrderStatusBadge";
 import { parseLocationFromAddress } from "@/lib/locationUtils";
@@ -259,15 +259,6 @@ export default function AssignedOrdersPage() {
             View orders assigned to you for delivery, navigate to customer GPS locations, and mark deliveries complete.
           </p>
         </div>
-
-        <button
-          onClick={refetch}
-          disabled={isLoading}
-          className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-xl border border-slate-200 shadow-2xs font-bold text-xs transition-all disabled:opacity-50 cursor-pointer"
-        >
-          <RefreshCw size={14} className={isLoading ? "animate-spin" : ""} />
-          <span>Refresh</span>
-        </button>
       </div>
 
       {/* Toolbar (Pill Tabs + Search) + Shared Table Component */}

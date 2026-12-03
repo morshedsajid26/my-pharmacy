@@ -8,10 +8,10 @@ import { Table } from "@/components/Table";
 import { Modal } from "@/components/Modal";
 import InputField from "@/components/InputField";
 import Dropdown from "@/components/Dropdown";
-import { useSales } from "@/hooks/useSales";
+import { useSales } from "@/hooks/owner/useSales";
 import { useAuth } from "@/context/AuthContext";
-import { useMedicines } from "@/hooks/useMedicines";
-import { useCustomers } from "@/hooks/useCustomers";
+import { useMedicines } from "@/hooks/owner/useMedicines";
+import { useCustomers } from "@/hooks/owner/useCustomers";
 import toast from "react-hot-toast";
 import { PrintInvoice } from "@/components/PrintInvoice";
 

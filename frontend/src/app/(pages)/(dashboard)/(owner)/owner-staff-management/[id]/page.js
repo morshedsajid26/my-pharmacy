@@ -22,7 +22,7 @@ import {
   Layers,
 } from "lucide-react";
 import { Toaster } from "react-hot-toast";
-import { useStaffDetails } from "@/hooks/useStaff";
+import { useStaffDetails } from "@/hooks/owner/useStaff";
 import { Table } from "@/components/Table";
 import { OrderStatusBadge } from "@/components/OrderStatusBadge";
 import { parseLocationFromAddress } from "@/lib/locationUtils";

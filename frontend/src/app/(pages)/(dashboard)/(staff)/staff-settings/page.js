@@ -2,16 +2,21 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "@/context/AuthContext";
-import api from "@/lib/api";
+import { useStaffSettings } from "@/hooks/staff/useStaffSettings";
 import InputField from "@/components/InputField";
 import { Button } from "@/components/Button";
 import Password from "@/components/Password";
 import { Camera, Save, Loader2, Shield, Trash2, Edit2, X } from "lucide-react";
 import toast from "react-hot-toast";
-import Cookies from "js-cookie";
 
 export default function StaffSettingsPage() {
-  const { user: authUser, setUser } = useAuth();
+  const { user: authUser } = useAuth();
+  const {
+    profile,
+    isLoading,
+    updateProfile,
+    isUpdating: isSaving,
+  } = useStaffSettings();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -22,39 +27,24 @@ export default function StaffSettingsPage() {
 
   const [originalData, setOriginalData] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    async function loadProfile() {
-      try {
-        const profileRes = await api.get("/auth/me").catch(() => api.get("/auth/profile"));
-        const fullUser = profileRes?.user || profileRes?.data?.user;
-
-        if (fullUser) {
-          const data = {
-            name: fullUser.name || "",
-            email: fullUser.email || "",
-            phone: fullUser.phone || "",
-            profilePicture: fullUser.profilePicture || "",
-          };
-          setName(data.name);
-          setEmail(data.email);
-          setPhone(data.phone);
-          setProfilePicture(data.profilePicture);
-          setPassword("");
-          setConfirmPassword("");
-          setOriginalData(data);
-        }
-      } catch (error) {
-        console.error("Failed to load account settings:", error);
-        toast.error("Failed to load account settings");
-      } finally {
-        setIsLoading(false);
-      }
+    if (profile && !isEditing) {
+      const data = {
+        name: profile.name || "",
+        email: profile.email || "",
+        phone: profile.phone || "",
+        profilePicture: profile.profilePicture || "",
+      };
+      setName(data.name);
+      setEmail(data.email);
+      setPhone(data.phone);
+      setProfilePicture(data.profilePicture);
+      setPassword("");
+      setConfirmPassword("");
+      setOriginalData(data);
     }
-    loadProfile();
-  }, []);
+  }, [profile, isEditing]);
 
   const handleImageChange = (e) => {
     if (!isEditing) return;
@@ -150,7 +140,6 @@ export default function StaffSettingsPage() {
       return;
     }
 
-    setIsSaving(true);
     try {
       const payload = {
         name: name.trim(),
@@ -163,24 +152,10 @@ export default function StaffSettingsPage() {
         payload.password = password;
       }
 
-      const res = await api.put("/auth/profile", payload);
-      const result = res?.data || res;
+      const result = await updateProfile(payload);
 
-      if (result.success || result.user) {
+      if (result?.success || result?.user) {
         const updatedUser = result.user;
-        setUser(updatedUser);
-
-        if (typeof window !== "undefined") {
-          localStorage.setItem("user", JSON.stringify(updatedUser));
-          if (result.token) {
-            localStorage.setItem("token", result.token);
-          }
-        }
-        if (result.token) {
-          Cookies.set("token", result.token, { expires: 7, path: "/" });
-          Cookies.set("session", result.token, { expires: 7, path: "/" });
-        }
-
         const updatedSnapshot = {
           name: updatedUser.name || "",
           email: updatedUser.email || "",
@@ -191,13 +166,9 @@ export default function StaffSettingsPage() {
         setPassword("");
         setConfirmPassword("");
         setIsEditing(false);
-
-        toast.success("Account settings updated successfully!");
       }
-    } catch (error) {
-      toast.error(error.message || "Failed to update account settings");
-    } finally {
-      setIsSaving(false);
+    } catch {
+      // Handled in useStaffSettings hook
     }
   };
 

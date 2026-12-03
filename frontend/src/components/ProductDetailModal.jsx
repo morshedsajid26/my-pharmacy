@@ -17,7 +17,7 @@ import {
   ArrowRight,
   ExternalLink,
 } from "lucide-react";
-import { useMedicineAlternatives } from "@/hooks/useMedicines";
+import { useMedicineAlternatives } from "@/hooks/public/usePublicMedicines";
 
 export default function ProductDetailModal({
   isOpen,

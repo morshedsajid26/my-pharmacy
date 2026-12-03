@@ -14,7 +14,7 @@ import {
   Loader2,
   ArrowUpRight,
 } from "lucide-react";
-import { useReports, useChartData } from "@/hooks/useReports";
+import { useReports, useChartData } from "@/hooks/owner/useReports";
 import { DashboardCharts } from "@/components/DashboardCharts";
 
 const SummaryCard = ({

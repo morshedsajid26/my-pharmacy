@@ -6,7 +6,7 @@ import { LogIn, Loader2 } from "lucide-react";
 import InputField from "@/components/InputField";
 import Password from "@/components/Password";
 import { Button } from "@/components/Button";
-import { useLogin } from "@/hooks/useLogin";
+import { useLogin } from "@/hooks/auth/useLogin";
 
 export default function LoginPage() {
   const [identifier, setIdentifier] = useState("");

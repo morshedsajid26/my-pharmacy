@@ -4,7 +4,7 @@ import { useEffect, useState, useMemo } from "react";
 import { Heart, RefreshCw, Loader2, Phone, User, Package, Clock } from "lucide-react";
 import { Card } from "@/components/Card";
 import { Table } from "@/components/Table";
-import { useCustomerRequests } from "@/hooks/useCustomerRequests";
+import { useCustomerRequests } from "@/hooks/owner/useCustomerRequests";
 import toast from "react-hot-toast";
 
 export default function CustomerRequestsPage() {

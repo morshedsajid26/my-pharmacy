@@ -9,7 +9,7 @@ import { Button } from "@/components/Button";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import { useEffect } from "react";
-import { usePasswordReset } from "@/hooks/usePasswordReset";
+import { usePasswordReset } from "@/hooks/auth/usePasswordReset";
 
 export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");

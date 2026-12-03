@@ -24,7 +24,7 @@ import {
 import toast, { Toaster } from "react-hot-toast";
 import { Table } from "@/components/Table";
 import { useAuth } from "@/context/AuthContext";
-import { useCustomerPrescriptions } from "@/hooks/useCustomerPortal";
+import { useCustomerPrescriptions } from "@/hooks/customer/useCustomerPrescriptions";
 
 export default function CustomerPrescriptionsPage() {
   const router = useRouter();

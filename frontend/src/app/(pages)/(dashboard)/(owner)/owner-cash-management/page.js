@@ -27,7 +27,7 @@ import { Card } from "@/components/Card";
 import { Modal } from "@/components/Modal";
 import { Button } from "@/components/Button";
 import { Table } from "@/components/Table";
-import { useCashSummary, useCashMutations } from "@/hooks/useCashManagement";
+import { useCashSummary, useCashMutations } from "@/hooks/owner/useCashManagement";
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",

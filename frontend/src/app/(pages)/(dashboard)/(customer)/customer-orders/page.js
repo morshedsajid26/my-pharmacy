@@ -26,7 +26,7 @@ import {
 import toast, { Toaster } from "react-hot-toast";
 import { Table } from "@/components/Table";
 import { useAuth } from "@/context/AuthContext";
-import { useCustomerOrders } from "@/hooks/useCustomerPortal";
+import { useCustomerOrders } from "@/hooks/customer/useCustomerOrders";
 import { parseLocationFromAddress } from "@/lib/locationUtils";
 
 export default function CustomerOrdersPage() {

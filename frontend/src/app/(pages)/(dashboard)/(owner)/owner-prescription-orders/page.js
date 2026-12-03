@@ -22,7 +22,7 @@ import { Modal } from "@/components/Modal";
 import InputField from "@/components/InputField";
 import Dropdown from "@/components/Dropdown";
 import toast from "react-hot-toast";
-import { usePrescriptionOrders } from "@/hooks/usePrescriptionOrders";
+import { usePrescriptionOrders } from "@/hooks/owner/usePrescriptionOrders";
 
 export default function PrescriptionOrdersPage() {
   const [searchTerm, setSearchTerm] = useState("");

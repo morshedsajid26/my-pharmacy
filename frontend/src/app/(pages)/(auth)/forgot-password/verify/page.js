@@ -7,7 +7,7 @@ import OTPInput from "@/components/OTPInput";
 import { Button } from "@/components/Button";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
-import { usePasswordReset } from "@/hooks/usePasswordReset";
+import { usePasswordReset } from "@/hooks/auth/usePasswordReset";
 
 export default function VerifyOTPPage() {
   const router = useRouter();

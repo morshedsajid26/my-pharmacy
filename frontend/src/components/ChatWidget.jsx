@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Send, Bot, User, Loader2, X, MessageSquare, Maximize2, Trash2, Camera } from "lucide-react";
 import Link from "next/link";
 import Script from "next/script";
-import { useAIAssistant } from "@/hooks/useAIAssistant";
+import { useAIAssistant } from "@/hooks/public/useAIAssistant";
 
 export default function ChatWidget() {
   const [isOpen, setIsOpen] = useState(false);

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { Toaster } from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
-import { useCustomerOverview } from "@/hooks/useCustomerPortal";
+import { useCustomerOverview } from "@/hooks/customer/useCustomerOverview";
 
 const StatCard = ({
   title,

@@ -49,7 +49,7 @@ import {
   useTopProfitable,
   useLedgerYears,
   useDailyLedger,
-} from "@/hooks/useReports";
+} from "@/hooks/owner/useReports";
 
 const PIE_COLORS = ["#0d9488", "#0284c7", "#10b981", "#f59e0b", "#64748b", "#475569"];
 

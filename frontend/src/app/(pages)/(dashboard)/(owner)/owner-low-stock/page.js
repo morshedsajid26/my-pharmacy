@@ -5,7 +5,7 @@ import { AlertTriangle, Download, RefreshCw, ListChecks, Loader2, Printer } from
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import { Table } from "@/components/Table";
-import { useMedicines } from "@/hooks/useMedicines";
+import { useMedicines } from "@/hooks/owner/useMedicines";
 
 export default function LowStockPage() {
   const { lowStock, isLoading } = useMedicines();

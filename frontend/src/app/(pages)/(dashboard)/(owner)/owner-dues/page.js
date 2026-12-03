@@ -16,7 +16,7 @@ import { Button } from "@/components/Button";
 import { Table } from "@/components/Table";
 import { Modal } from "@/components/Modal";
 import InputField from "@/components/InputField";
-import { useCustomers } from "@/hooks/useCustomers";
+import { useCustomers } from "@/hooks/owner/useCustomers";
 import toast from "react-hot-toast";
 
 // Unified design summary card to match dashboard page

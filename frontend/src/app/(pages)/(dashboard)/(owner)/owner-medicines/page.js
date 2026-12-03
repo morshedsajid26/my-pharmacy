@@ -8,7 +8,7 @@ import { Card } from "@/components/Card";
 import { Modal } from "@/components/Modal";
 import InputField from "@/components/InputField";
 import Dropdown from "@/components/Dropdown";
-import { useMedicines } from "@/hooks/useMedicines";
+import { useMedicines } from "@/hooks/owner/useMedicines";
 import { useAuth } from "@/context/AuthContext";
 import toast from "react-hot-toast";
 
