@@ -30,12 +30,41 @@ export function useCustomerOrders() {
     },
   });
 
+  const cancelOrderMutation = useMutation({
+    mutationFn: async (orderId) => {
+      const res = await api.put(`/user/orders/${orderId}/cancel`);
+      return res?.data || res;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["customer-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["customer-overview-stats"] });
+      toast.success("Order cancelled successfully!");
+    },
+    onError: (error) => {
+      toast.error(error?.message || "Failed to cancel order");
+    },
+  });
+
+  const retryPaymentMutation = useMutation({
+    mutationFn: async (orderId) => {
+      const res = await api.post(`/user/orders/${orderId}/retry-payment`);
+      return res?.data || res;
+    },
+    onError: (error) => {
+      toast.error(error?.message || "Failed to initialize payment");
+    },
+  });
+
   return {
     orders: Array.isArray(fetchOrders.data) ? fetchOrders.data : [],
     isLoading: fetchOrders.isLoading,
     isError: fetchOrders.isError,
     createOrder: createOrderMutation.mutateAsync,
     isCreating: createOrderMutation.isPending,
+    cancelOrder: cancelOrderMutation.mutateAsync,
+    isCancelling: cancelOrderMutation.isPending,
+    retryPayment: retryPaymentMutation.mutateAsync,
+    isRetryingPayment: retryPaymentMutation.isPending,
     refetch: fetchOrders.refetch,
   };
 }

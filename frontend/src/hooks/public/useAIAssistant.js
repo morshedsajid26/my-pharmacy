@@ -6,7 +6,10 @@ export function useAIAssistant() {
   const chatMutation = useMutation({
     mutationFn: async ({ messages, sessionId }) => {
       const res = await api.post("/user/ai-assistant", { messages, sessionId });
-      return res?.message !== undefined ? res.message : (res?.data || res);
+      return {
+        message: res?.message !== undefined ? res.message : (res?.data || res),
+        medicines: Array.isArray(res?.medicines) ? res.medicines : [],
+      };
     },
     onError: (error) => {
       toast.error(error.message || "Failed to communicate with AI");

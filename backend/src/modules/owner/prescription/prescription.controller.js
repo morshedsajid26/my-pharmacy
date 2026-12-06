@@ -29,3 +29,16 @@ export const deletePrescription = async (req, res) => {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
+
+export const convertPrescriptionToOrder = async (req, res) => {
+  try {
+    const result = await prescriptionService.convertPrescriptionToOrderService(req.params.id, req.body);
+    return res.status(201).json({
+      success: true,
+      message: 'Prescription converted to online order',
+      data: result,
+    });
+  } catch (error) {
+    return res.status(400).json({ success: false, message: error.message });
+  }
+};

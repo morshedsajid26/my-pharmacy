@@ -2,6 +2,7 @@
 
 import StorefrontHeader from "./StorefrontHeader";
 import StorefrontFooter from "./StorefrontFooter";
+import ChatWidget from "@/components/ChatWidget";
 import { useCart } from "@/context/CartContext";
 import { ShoppingCart } from "lucide-react";
 
@@ -38,6 +39,9 @@ export default function LandingLayout({ children }) {
 
       {/* FOOTER */}
       <StorefrontFooter />
+
+      {/* AI PHARMACY ASSISTANT */}
+      <ChatWidget />
     </div>
   );
 }

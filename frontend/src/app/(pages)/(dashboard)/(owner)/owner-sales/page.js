@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo, useCallback, useEffect } from "react";
-import { Search, ShoppingCart, Trash2, Plus, Minus, User, Printer, Save, Loader2, ChevronLeft, ChevronRight, Eye, PlusCircle, AlertCircle } from "lucide-react";
+import { Search, ShoppingCart, Trash2, Plus, Minus, User, Printer, Save, Loader2, ChevronLeft, ChevronRight, Eye, PlusCircle, AlertCircle, RotateCcw } from "lucide-react";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import { Table } from "@/components/Table";
@@ -13,12 +13,12 @@ import { useAuth } from "@/context/AuthContext";
 import { useMedicines } from "@/hooks/owner/useMedicines";
 import { useCustomers } from "@/hooks/owner/useCustomers";
 import toast from "react-hot-toast";
-import { PrintInvoice } from "@/components/PrintInvoice";
+import { PrintInvoice, getSaleDiscountInfo, formatDiscountPercent } from "@/components/PrintInvoice";
 
 export default function SalesPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const { medicines, isLoading: isMedLoading } = useMedicines({ search: searchTerm });
-  const { sales, recordSale, isRecording, isLoading: isSalesLoading } = useSales();
+  const { sales, recordSale, isRecording, returnSale, isReturning, isLoading: isSalesLoading } = useSales();
   const { customers, addCustomer, isAdding } = useCustomers();
   
   const [basket, setBasket] = useState([]);
@@ -32,6 +32,10 @@ export default function SalesPage() {
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [viewingSale, setViewingSale] = useState(null);
   const [isViewSaleModalOpen, setIsViewSaleModalOpen] = useState(false);
+  const [confirmReturnSale, setConfirmReturnSale] = useState(null);
+  const [returnQuantities, setReturnQuantities] = useState({});
+  const [refundAmountInput, setRefundAmountInput] = useState("0");
+  const [isRefundManuallyEdited, setIsRefundManuallyEdited] = useState(false);
   
   // Customers & Dues states
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
@@ -43,6 +47,103 @@ export default function SalesPage() {
   const [newCustomerForm, setNewCustomerForm] = useState({ name: "", phone: "", email: "", status: "Regular" });
 
   const itemsPerPage = 9;
+
+  const calculateSuggestedRefund = useCallback((sale, qtyMap) => {
+    if (!sale) return 0;
+    const rawSubtotal = (sale.items || []).reduce((sum, item) => {
+      const qty = qtyMap[item.id] || 0;
+      return sum + qty * (item.unitPrice || 0);
+    }, 0);
+    const maxRefund = Number((sale.totalAmount || 0).toFixed(2));
+    return Math.min(maxRefund, Number(rawSubtotal.toFixed(2)));
+  }, []);
+
+  const openReturnModal = useCallback((sale) => {
+    if (!sale) return;
+    const initialQty = {};
+    (sale.items || []).forEach((item) => {
+      initialQty[item.id] = 0;
+    });
+    setConfirmReturnSale(sale);
+    setReturnQuantities(initialQty);
+    setRefundAmountInput("0");
+    setIsRefundManuallyEdited(false);
+  }, []);
+
+  const updateReturnQuantity = useCallback(
+    (itemId, nextQty, maxQty) => {
+      const clamped = Math.max(0, Math.min(maxQty, Number(nextQty) || 0));
+      setReturnQuantities((prev) => {
+        const nextMap = { ...prev, [itemId]: clamped };
+        if (!isRefundManuallyEdited) {
+          setRefundAmountInput(String(calculateSuggestedRefund(confirmReturnSale, nextMap)));
+        }
+        return nextMap;
+      });
+    },
+    [calculateSuggestedRefund, confirmReturnSale, isRefundManuallyEdited]
+  );
+
+  const setAllReturnQuantities = useCallback(
+    (fillAll) => {
+      if (!confirmReturnSale) return;
+      const nextMap = {};
+      (confirmReturnSale.items || []).forEach((item) => {
+        nextMap[item.id] = fillAll ? item.quantity : 0;
+      });
+      setReturnQuantities(nextMap);
+      setIsRefundManuallyEdited(false);
+      setRefundAmountInput(String(calculateSuggestedRefund(confirmReturnSale, nextMap)));
+    },
+    [calculateSuggestedRefund, confirmReturnSale]
+  );
+
+  const returnSummary = useMemo(() => {
+    if (!confirmReturnSale) {
+      return {
+        returnedUnits: 0,
+        totalSoldUnits: 0,
+        suggestedRefund: 0,
+        maxRefund: 0,
+        parsedRefund: 0,
+        isRefundValid: false,
+        dueReduction: 0,
+        cashRefund: 0,
+        isFullReturn: false,
+      };
+    }
+    let returnedUnits = 0;
+    let totalSoldUnits = 0;
+    (confirmReturnSale.items || []).forEach((item) => {
+      totalSoldUnits += item.quantity || 0;
+      returnedUnits += returnQuantities[item.id] || 0;
+    });
+    const maxRefund = Number((confirmReturnSale.totalAmount || 0).toFixed(2));
+    const suggestedRefund = calculateSuggestedRefund(confirmReturnSale, returnQuantities);
+    const parsedRefund = refundAmountInput === "" ? NaN : Number(refundAmountInput);
+    const isRefundValid =
+      returnedUnits > 0 &&
+      Number.isFinite(parsedRefund) &&
+      parsedRefund >= 0 &&
+      parsedRefund <= maxRefund;
+    const boundedRefund = Number.isFinite(parsedRefund)
+      ? Math.max(0, Math.min(maxRefund, Number(parsedRefund.toFixed(2))))
+      : 0;
+    const dueReduction = Number(Math.min(confirmReturnSale.dueAmount || 0, boundedRefund).toFixed(2));
+    const cashRefund = Number(Math.max(0, boundedRefund - dueReduction).toFixed(2));
+
+    return {
+      returnedUnits,
+      totalSoldUnits,
+      suggestedRefund,
+      maxRefund,
+      parsedRefund: boundedRefund,
+      isRefundValid,
+      dueReduction,
+      cashRefund,
+      isFullReturn: totalSoldUnits > 0 && returnedUnits >= totalSoldUnits,
+    };
+  }, [calculateSuggestedRefund, confirmReturnSale, refundAmountInput, returnQuantities]);
 
   const addToBasket = useCallback((medicine) => {
     const existing = basket.find(item => item.id === medicine.id);
@@ -87,7 +188,10 @@ export default function SalesPage() {
     const totalAfterDiscount = Math.max(0, subtotal - discountAmount);
     const roundOff = parseFloat(roundOffValue) || 0;
     const total = Math.max(0, totalAfterDiscount - roundOff);
-    return { subtotal, discountType, discountValue, discountAmount, roundOff, total };
+    const discountPercent = subtotal > 0 && discountAmount > 0
+      ? Number(((discountAmount / subtotal) * 100).toFixed(2))
+      : 0;
+    return { subtotal, discountType, discountValue, discountAmount, discountPercent, roundOff, total };
   }, [basket, discountType, discountValue, roundOffValue]);
 
   const actualPaidAmount = paidAmountInput === "" ? totals.total : parseFloat(paidAmountInput);
@@ -121,7 +225,15 @@ export default function SalesPage() {
       
       const response = await recordSale(payload);
       if (response) {
-        setCompletedSale(response);
+        setCompletedSale({
+          ...response,
+          discountMeta: {
+            discountType: totals.discountType,
+            discountValue: totals.discountValue,
+            discountAmount: totals.discountAmount,
+            roundOff: totals.roundOff,
+          },
+        });
         setCompletedCustomerName(activeCustomer ? activeCustomer.name : (walkingCustomerName || "Walking Customer"));
         setCompletedCustomerPhone(activeCustomer ? activeCustomer.phone : (customerPhone || "N/A"));
         setIsPrintModalOpen(true);
@@ -138,7 +250,7 @@ export default function SalesPage() {
     } catch (err) {
       // Error handled in hook
     }
-  }, [basket, totals.total, actualPaidAmount, actualDueAmount, selectedCustomerId, walkingCustomerName, customers, recordSale, roundOffValue, customerPhone]);
+  }, [basket, totals, actualPaidAmount, actualDueAmount, selectedCustomerId, walkingCustomerName, customers, recordSale, customerPhone]);
 
   const handlePrintExistingSale = (sale) => {
     setCompletedSale(sale);
@@ -179,15 +291,15 @@ export default function SalesPage() {
   const isStaff = String(user?.role || "").toLowerCase() === "staff";
 
   const saleColumns = useMemo(() => [
-    { key: "invoiceNo", Title: "Invoice No", width: "16%", render: (row) => <span className="font-mono font-bold text-slate-800">#{row.invoiceNo}</span> },
-    { key: "createdAt", Title: "Date", width: "13%", render: (row) => new Date(row.createdAt).toLocaleDateString() },
-    { key: "customer", Title: "Customer", width: isStaff ? "34%" : "24%", render: (row) => <span className="font-semibold text-slate-700">{row.customer?.name || row.walkingCustomerName || "Walking Customer"}</span> },
+    { key: "invoiceNo", Title: "Invoice No", width: "15%", render: (row) => <span className="font-mono font-bold text-slate-800">#{row.invoiceNo}</span> },
+    { key: "createdAt", Title: "Date", width: "11%", render: (row) => new Date(row.createdAt).toLocaleDateString() },
+    { key: "customer", Title: "Customer", width: isStaff ? "31%" : "19%", render: (row) => <span className="font-semibold text-slate-700">{row.customer?.name || row.walkingCustomerName || "Walking Customer"}</span> },
     ...(!isStaff
       ? [
           {
             key: "soldBy",
             Title: "Sold By",
-            width: "14%",
+            width: "13%",
             sortable: false,
             render: (row) =>
               row.isOnline ? (
@@ -204,11 +316,33 @@ export default function SalesPage() {
           },
         ]
       : []),
-    { key: "totalAmount", Title: "Total", width: "13%", render: (row) => <span className="font-black text-slate-900">৳{row.totalAmount?.toFixed(2)}</span> },
+    {
+      key: "discount",
+      Title: "Discount",
+      width: "11%",
+      sortable: false,
+      render: (row) => {
+        const { discountAmount, discountPercent } = getSaleDiscountInfo(row);
+        if (discountAmount <= 0) {
+          return <span className="text-xs text-slate-400">0%</span>;
+        }
+        return (
+          <div className="flex flex-col items-start">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+              {formatDiscountPercent(discountPercent)}%
+            </span>
+            <span className="text-[10px] text-rose-600 font-semibold mt-0.5">
+              -৳{discountAmount.toFixed(2)}
+            </span>
+          </div>
+        );
+      },
+    },
+    { key: "totalAmount", Title: "Total", width: "12%", render: (row) => <span className="font-black text-slate-900">৳{row.totalAmount?.toFixed(2)}</span> },
     { 
       key: "paymentStatus", 
       Title: "Status", 
-      width: "12%",
+      width: "11%",
       render: (row) => (
         <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
           row.dueAmount > 0 
@@ -563,7 +697,13 @@ export default function SalesPage() {
                 </div>
                 {totals.discountAmount > 0 && (
                   <div className="flex justify-between text-slate-500">
-                    <span>Discount ({totals.discountType === "percent" ? `${totals.discountValue}%` : `৳${totals.discountValue}`})</span>
+                    <span>
+                      Discount (
+                      {totals.discountType === "percent"
+                        ? `${formatDiscountPercent(totals.discountValue)}%`
+                        : `${formatDiscountPercent(totals.discountPercent)}% • ৳${totals.discountValue}`}
+                      )
+                    </span>
                     <span className="text-red-500">- ৳{totals.discountAmount.toFixed(2)}</span>
                   </div>
                 )}
@@ -697,51 +837,85 @@ export default function SalesPage() {
         onClose={() => setIsViewSaleModalOpen(false)}
         title={`Sale Details: #${viewingSale?.invoiceNo}`}
         footer={
-          <div className="flex gap-3 justify-end w-full">
-            <Button variant="outline" onClick={() => setIsViewSaleModalOpen(false)}>
-              Close
-            </Button>
-            <Button 
-              className="gap-2" 
-              onClick={() => {
-                handlePrintExistingSale(viewingSale);
-              }}
-            >
-              <Printer size={18} />
-              <span>Print Receipt</span>
-            </Button>
+          <div className="flex flex-wrap gap-3 justify-between w-full">
+            <div>
+              {!isStaff && viewingSale && !viewingSale.isOnline && (
+                <Button
+                  variant="outline"
+                  onClick={() => openReturnModal(viewingSale)}
+                  className="gap-2 border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                >
+                  <RotateCcw size={16} />
+                  <span>Return / Refund</span>
+                </Button>
+              )}
+            </div>
+            <div className="flex gap-3">
+              <Button variant="outline" onClick={() => setIsViewSaleModalOpen(false)}>
+                Close
+              </Button>
+              <Button 
+                className="gap-2" 
+                onClick={() => {
+                  handlePrintExistingSale(viewingSale);
+                }}
+              >
+                <Printer size={18} />
+                <span>Print Receipt</span>
+              </Button>
+            </div>
           </div>
         }
       >
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <div>
-              <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Invoice No</p>
-              <p className="text-slate-900 font-bold">{viewingSale?.invoiceNo}</p>
-            </div>
-            <div>
-              <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Date</p>
-              <p className="text-slate-900 font-bold">
-                {viewingSale?.createdAt ? new Date(viewingSale.createdAt).toLocaleString() : 'N/A'}
-              </p>
-            </div>
-            <div>
-              <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Total Items</p>
-              <p className="text-slate-900 font-bold">{viewingSale?.items?.length || 0} items</p>
-            </div>
-            <div>
-              <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Grand Total</p>
-              <p className="text-medical-blue-600 font-black">৳{viewingSale?.totalAmount?.toFixed(2)}</p>
-            </div>
-            <div>
-              <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Paid Amount</p>
-              <p className="text-emerald-600 font-bold">৳{viewingSale?.paidAmount?.toFixed(2) || "0.00"}</p>
-            </div>
-            <div>
-              <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Due Balance</p>
-              <p className="text-rose-600 font-black">৳{viewingSale?.dueAmount?.toFixed(2) || "0.00"}</p>
-            </div>
-          </div>
+          {(() => {
+            const viewingDiscount = getSaleDiscountInfo(viewingSale);
+            return (
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Invoice No</p>
+                  <p className="text-slate-900 font-bold">{viewingSale?.invoiceNo}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Date</p>
+                  <p className="text-slate-900 font-bold">
+                    {viewingSale?.createdAt ? new Date(viewingSale.createdAt).toLocaleString() : 'N/A'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Total Items</p>
+                  <p className="text-slate-900 font-bold">{viewingSale?.items?.length || 0} items</p>
+                </div>
+                <div>
+                  <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Subtotal</p>
+                  <p className="text-slate-900 font-bold">৳{viewingDiscount.subtotal.toFixed(2)}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Discount</p>
+                  {viewingDiscount.discountAmount > 0 ? (
+                    <p className="text-amber-700 font-bold">
+                      {formatDiscountPercent(viewingDiscount.discountPercent)}%{" "}
+                      <span className="text-rose-600">(-৳{viewingDiscount.discountAmount.toFixed(2)})</span>
+                    </p>
+                  ) : (
+                    <p className="text-slate-400 font-semibold">0%</p>
+                  )}
+                </div>
+                <div>
+                  <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Grand Total</p>
+                  <p className="text-medical-blue-600 font-black">৳{viewingSale?.totalAmount?.toFixed(2)}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Paid Amount</p>
+                  <p className="text-emerald-600 font-bold">৳{viewingSale?.paidAmount?.toFixed(2) || "0.00"}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Due Balance</p>
+                  <p className="text-rose-600 font-black">৳{viewingSale?.dueAmount?.toFixed(2) || "0.00"}</p>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="border border-slate-100 rounded-xl overflow-hidden">
             <table className="w-full text-sm text-left">
@@ -780,6 +954,217 @@ export default function SalesPage() {
             </table>
           </div>
         </div>
+      </Modal>
+
+      {/* Itemized Return / Refund Sale Modal */}
+      <Modal
+        isOpen={Boolean(confirmReturnSale)}
+        onClose={() => setConfirmReturnSale(null)}
+        title={`Return & Refund — #${confirmReturnSale?.invoiceNo || ""}`}
+        footer={
+          <div className="flex flex-wrap gap-3 justify-end w-full">
+            <Button variant="outline" onClick={() => setConfirmReturnSale(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={isReturning || !returnSummary.isRefundValid}
+              onClick={async () => {
+                if (!confirmReturnSale || !returnSummary.isRefundValid) return;
+                try {
+                  const selectedItems = (confirmReturnSale.items || [])
+                    .map((item) => ({
+                      saleItemId: item.id,
+                      medicineId: item.medicineId,
+                      quantity: returnQuantities[item.id] || 0,
+                    }))
+                    .filter((item) => item.quantity > 0);
+
+                  const res = await returnSale({
+                    saleId: confirmReturnSale.id,
+                    items: selectedItems,
+                    refundAmount: returnSummary.parsedRefund,
+                  });
+                  const result = res?.sale !== undefined ? res : res?.data || res;
+                  setConfirmReturnSale(null);
+                  if (result?.isFullReturn || returnSummary.isFullReturn || !result?.sale) {
+                    setIsViewSaleModalOpen(false);
+                    setViewingSale(null);
+                  } else {
+                    setViewingSale(result.sale);
+                  }
+                } catch {
+                  // Handled in hook
+                }
+              }}
+              className="gap-2 bg-rose-600 hover:bg-rose-700 text-white"
+            >
+              {isReturning ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />}
+              <span>Confirm Refund (৳{returnSummary.parsedRefund.toFixed(2)})</span>
+            </Button>
+          </div>
+        }
+      >
+        {confirmReturnSale && (
+          <div className="space-y-4 text-sm text-slate-600">
+            <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+              <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span>
+                  Invoice Total:{" "}
+                  <strong className="text-slate-900">৳{(confirmReturnSale.totalAmount || 0).toFixed(2)}</strong>
+                </span>
+                {(() => {
+                  const { discountAmount, discountPercent } = getSaleDiscountInfo(confirmReturnSale);
+                  return discountAmount > 0 ? (
+                    <span className="text-amber-700 font-semibold">
+                      (Discount: {formatDiscountPercent(discountPercent)}% • -৳{discountAmount.toFixed(2)})
+                    </span>
+                  ) : null;
+                })()}
+                {(confirmReturnSale.dueAmount || 0) > 0 && (
+                  <span className="text-rose-600 font-semibold">
+                    (Due: ৳{confirmReturnSale.dueAmount.toFixed(2)})
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAllReturnQuantities(true)}
+                  className="text-xs font-semibold text-teal-700 hover:text-teal-800 bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-lg transition-colors"
+                >
+                  Return All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllReturnQuantities(false)}
+                  className="text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-200/70 hover:bg-slate-200 px-2.5 py-1 rounded-lg transition-colors"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+              {(confirmReturnSale.items || []).map((item) => {
+                const qty = returnQuantities[item.id] || 0;
+                const unitPrice = item.unitPrice || 0;
+                const lineReturnTotal = qty * unitPrice;
+                const medName = item.medicine?.name || "Unknown Medicine";
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex items-center justify-between gap-3 p-3 rounded-xl border transition-colors ${
+                      qty > 0
+                        ? "bg-rose-50/50 border-rose-200"
+                        : "bg-white border-slate-200"
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-slate-900 truncate">{medName}</p>
+                      <p className="text-xs text-slate-500">
+                        Sold: <strong>{item.quantity}</strong> × ৳{unitPrice.toFixed(2)}
+                        {qty > 0 && (
+                          <span className="ml-2 text-rose-600 font-semibold">
+                            → Return ৳{lineReturnTotal.toFixed(2)}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={qty <= 0}
+                        onClick={() => updateReturnQuantity(item.id, qty - 1, item.quantity)}
+                        className="w-7 h-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                        aria-label={`Decrease return quantity for ${medName}`}
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <input
+                        type="number"
+                        min={0}
+                        max={item.quantity}
+                        value={qty}
+                        onChange={(e) => updateReturnQuantity(item.id, e.target.value, item.quantity)}
+                        className="w-12 text-center font-semibold text-slate-900 border border-slate-200 rounded-lg py-1 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-400"
+                      />
+                      <button
+                        type="button"
+                        disabled={qty >= item.quantity}
+                        onClick={() => updateReturnQuantity(item.id, qty + 1, item.quantity)}
+                        className="w-7 h-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                        aria-label={`Increase return quantity for ${medName}`}
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="refund-amount-input" className="font-semibold text-slate-800 text-xs uppercase tracking-wider">
+                  Refund Amount (৳)
+                </label>
+                {isRefundManuallyEdited && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsRefundManuallyEdited(false);
+                      setRefundAmountInput(String(returnSummary.suggestedRefund));
+                    }}
+                    className="text-xs font-semibold text-teal-700 hover:underline"
+                  >
+                    Reset to Suggested (৳{returnSummary.suggestedRefund.toFixed(2)})
+                  </button>
+                )}
+              </div>
+              <input
+                id="refund-amount-input"
+                type="number"
+                min={0}
+                max={returnSummary.maxRefund}
+                step="0.01"
+                value={refundAmountInput}
+                onChange={(e) => {
+                  setIsRefundManuallyEdited(true);
+                  setRefundAmountInput(e.target.value);
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold text-base focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-400"
+              />
+              {!returnSummary.isRefundValid && returnSummary.returnedUnits > 0 && (
+                <p className="text-xs text-rose-600 font-medium">
+                  Refund amount must be between ৳0 and ৳{returnSummary.maxRefund.toFixed(2)}.
+                </p>
+              )}
+              <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
+                <div className="bg-white border border-slate-200 rounded-lg p-2">
+                  <span className="text-slate-400 block">Returning</span>
+                  <strong className="text-slate-900">
+                    {returnSummary.returnedUnits} / {returnSummary.totalSoldUnits} pcs
+                  </strong>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-lg p-2">
+                  <span className="text-slate-400 block">Due Adjusted</span>
+                  <strong className="text-amber-600">৳{returnSummary.dueReduction.toFixed(2)}</strong>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-lg p-2">
+                  <span className="text-slate-400 block">Cash Refund</span>
+                  <strong className="text-rose-600">৳{returnSummary.cashRefund.toFixed(2)}</strong>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                {returnSummary.returnedUnits === 0
+                  ? "Select at least 1 medicine quantity above to process a return."
+                  : returnSummary.isFullReturn
+                    ? "Full return: all item stocks will be restored and this invoice will be removed."
+                    : "Partial return: selected item stocks will be restored and invoice balance will be updated."}
+              </p>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

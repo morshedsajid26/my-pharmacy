@@ -1,4 +1,5 @@
 import prisma from '../../../config/db.js';
+import { notifyBackInStockCustomers } from '../item_management/restock-notifier.js';
 
 export const getPurchasesService = async () => {
   return await prisma.purchase.findMany({
@@ -10,14 +11,18 @@ export const getPurchasesService = async () => {
 };
 
 export const recordPurchaseService = async ({ company, items, totalAmount }) => {
-  return await prisma.$transaction(async (tx) => {
+  const restockedIds = [];
+
+  const purchase = await prisma.$transaction(async (tx) => {
     const invoiceNo = `PUR-${Date.now()}`;
     const processedItems = [];
 
     for (const item of items) {
       let medicineId = item.medicineId;
+      const qty = parseInt(item.quantity, 10) || 0;
 
       if (!medicineId && item.name) {
+        const initialStock = qty;
         const newMedicine = await tx.medicine.create({
           data: {
             name: item.name,
@@ -26,7 +31,7 @@ export const recordPurchaseService = async ({ company, items, totalAmount }) => 
             category: item.category || 'Tablet',
             purchasePrice: parseFloat(item.unitPrice),
             sellingPrice: parseFloat(item.sellingPrice) || 0,
-            status: 'In Stock',
+            status: initialStock === 0 ? 'Out of Stock' : initialStock <= 10 ? 'Low' : 'In Stock',
             stock: 0,
           },
         });
@@ -35,16 +40,26 @@ export const recordPurchaseService = async ({ company, items, totalAmount }) => 
 
       processedItems.push({
         medicineId,
-        quantity: parseInt(item.quantity, 10),
+        quantity: qty,
         unitPrice: parseFloat(item.unitPrice),
-        totalPrice: parseInt(item.quantity, 10) * parseFloat(item.unitPrice),
+        totalPrice: qty * parseFloat(item.unitPrice),
       });
 
       if (medicineId) {
+        const prevMed = await tx.medicine.findUnique({
+          where: { id: medicineId },
+          select: { stock: true },
+        });
+        const newStock = (prevMed?.stock || 0) + qty;
+        if ((prevMed?.stock || 0) <= 0 && newStock > 0) {
+          restockedIds.push(medicineId);
+        }
+
         await tx.medicine.update({
           where: { id: medicineId },
           data: {
-            stock: { increment: parseInt(item.quantity, 10) },
+            stock: { increment: qty },
+            status: newStock === 0 ? 'Out of Stock' : newStock <= 10 ? 'Low' : 'In Stock',
             purchasePrice: parseFloat(item.unitPrice),
             ...(parseFloat(item.sellingPrice) > 0 ? { sellingPrice: parseFloat(item.sellingPrice) } : {}),
           },
@@ -66,6 +81,14 @@ export const recordPurchaseService = async ({ company, items, totalAmount }) => 
       },
     });
   });
+
+  if (restockedIds.length > 0) {
+    notifyBackInStockCustomers(restockedIds).catch((err) =>
+      console.error('Restock notify error:', err)
+    );
+  }
+
+  return purchase;
 };
 
 export const updatePurchaseService = async (id, { company, items, totalAmount }) => {

@@ -1,4 +1,5 @@
 import prisma from '../../../config/db.js';
+import { notifyBackInStockCustomers } from './restock-notifier.js';
 
 export const getOwnerMedicinesService = async ({ search, category, company }) => {
   const where = {};
@@ -75,10 +76,18 @@ export const updateMedicineService = async (id, data) => {
     image: data.image !== undefined ? (data.image || null) : existing.image,
   };
 
-  return await prisma.medicine.update({
+  const updated = await prisma.medicine.update({
     where: { id },
     data: updatePayload,
   });
+
+  if (existing.stock <= 0 && stock > 0) {
+    notifyBackInStockCustomers([id]).catch((err) =>
+      console.error('Restock notify error:', err)
+    );
+  }
+
+  return updated;
 };
 
 export const deleteMedicineService = async (id) => {

@@ -32,7 +32,67 @@ import { parseLocationFromAddress } from "@/lib/locationUtils";
 export default function CustomerOrdersPage() {
   const router = useRouter();
   const { customer, loading: loadingCustomer, logoutCustomer } = useAuth();
-  const { orders, isLoading: loadingOrders } = useCustomerOrders();
+  const {
+    orders,
+    isLoading: loadingOrders,
+    cancelOrder,
+    isCancelling,
+    retryPayment,
+    isRetryingPayment,
+  } = useCustomerOrders();
+
+  const [cancellingOrder, setCancellingOrder] = useState(null);
+  const [retryingOrderId, setRetryingOrderId] = useState(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const paymentResult = params.get("payment");
+      if (paymentResult === "success") {
+        toast.success("Payment completed successfully!");
+        router.replace("/customer-orders");
+      } else if (paymentResult === "failed") {
+        toast.error("Payment failed. You can retry payment from your orders list.");
+        router.replace("/customer-orders");
+      } else if (paymentResult === "cancelled") {
+        toast.error("Payment was cancelled.");
+        router.replace("/customer-orders");
+      } else if (paymentResult === "error") {
+        toast.error("Could not verify payment status.");
+        router.replace("/customer-orders");
+      }
+    }
+  }, [router]);
+
+  const handleRetryPayment = async (orderId) => {
+    setRetryingOrderId(orderId);
+    try {
+      const res = await retryPayment(orderId);
+      const gatewayUrl = res?.gatewayUrl || res?.data?.gatewayUrl;
+      if (gatewayUrl) {
+        window.location.href = gatewayUrl;
+      } else {
+        toast.error("Could not get payment gateway URL");
+      }
+    } catch {
+      // Handled in hook
+    } finally {
+      setRetryingOrderId(null);
+    }
+  };
+
+  const handleConfirmCancelOrder = async () => {
+    if (!cancellingOrder) return;
+    try {
+      await cancelOrder(cancellingOrder.id);
+      if (viewingOrder?.id === cancellingOrder.id) {
+        setViewingOrder({ ...viewingOrder, status: "CANCELLED" });
+      }
+      setCancellingOrder(null);
+    } catch {
+      // Handled in hook
+    }
+  };
 
   useEffect(() => {
     if (!loadingCustomer && !customer) {
@@ -89,6 +149,14 @@ export default function CustomerOrdersPage() {
         <span className="inline-flex items-center gap-1.5 font-bold text-[10px] uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
           <CheckCircle size={12} className="text-emerald-600" />
           Delivered
+        </span>
+      );
+    }
+    if (s === "CANCELLED") {
+      return (
+        <span className="inline-flex items-center gap-1.5 font-bold text-[10px] uppercase tracking-wider text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200">
+          <XCircle size={12} className="text-slate-500" />
+          Cancelled
         </span>
       );
     }
@@ -166,17 +234,43 @@ export default function CustomerOrdersPage() {
       key: "actions", 
       Title: "Actions", 
       sortable: false,
-      render: (row) => (
-        <div className="flex items-center justify-center gap-2">
-          <button
-            onClick={() => setViewingOrder(row)}
-            className="p-2 rounded-xl bg-medical-blue-50 hover:bg-medical-blue-100 text-medical-blue-600 transition-colors shadow-sm cursor-pointer"
-            title="View Order Details"
-          >
-            <Eye size={16} />
-          </button>
-        </div>
-      )
+      render: (row) => {
+        const statusUpper = String(row.status || "PENDING").toUpperCase();
+        const canRetryPay =
+          row.paymentStatus !== "PAID" &&
+          !["DELIVERED", "REJECTED", "CANCELLED"].includes(statusUpper) &&
+          (row.paymentMethod === "SSLCOMMERZ" || row.paymentStatus === "FAILED");
+        const canCancel = statusUpper === "PENDING" && row.paymentStatus !== "PAID";
+
+        return (
+          <div className="flex items-center justify-center gap-1.5 flex-wrap">
+            <button
+              onClick={() => setViewingOrder(row)}
+              className="p-2 rounded-xl bg-medical-blue-50 hover:bg-medical-blue-100 text-medical-blue-600 transition-colors shadow-sm cursor-pointer"
+              title="View Order Details"
+            >
+              <Eye size={16} />
+            </button>
+            {canRetryPay && (
+              <button
+                onClick={() => handleRetryPayment(row.id)}
+                disabled={isRetryingPayment && retryingOrderId === row.id}
+                className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isRetryingPayment && retryingOrderId === row.id ? "..." : "Pay Again"}
+              </button>
+            )}
+            {canCancel && (
+              <button
+                onClick={() => setCancellingOrder(row)}
+                className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        );
+      }
     }
   ];
 
@@ -276,7 +370,7 @@ export default function CustomerOrdersPage() {
                 </div>
 
                 {/* Live Order Status Tracker */}
-                {viewingOrder.status !== "REJECTED" && (() => {
+                {viewingOrder.status !== "REJECTED" && viewingOrder.status !== "CANCELLED" && (() => {
                   const steps = ["PENDING", "ACCEPTED", "PACKED", "SHIPPED", "DELIVERED"];
                   const normalized = viewingOrder.status === "APPROVED" ? "ACCEPTED" : viewingOrder.status;
                   const currentIdx = Math.max(0, steps.indexOf(normalized));
@@ -432,6 +526,38 @@ export default function CustomerOrdersPage() {
                 </div>
 
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CANCEL ORDER CONFIRMATION MODAL */}
+      {cancellingOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 mx-auto flex items-center justify-center">
+              <XCircle size={24} />
+            </div>
+            <div>
+              <h3 className="text-lg font-extrabold text-slate-900">Cancel Order?</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Are you sure you want to cancel order <strong>{cancellingOrder.orderNo}</strong>? This action cannot be undone.
+              </p>
+            </div>
+            <div className="flex items-center gap-2.5 pt-2">
+              <button
+                onClick={() => setCancellingOrder(null)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+              >
+                Keep Order
+              </button>
+              <button
+                onClick={handleConfirmCancelOrder}
+                disabled={isCancelling}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+              >
+                {isCancelling ? "Cancelling..." : "Yes, Cancel"}
+              </button>
             </div>
           </div>
         </div>

@@ -19,7 +19,7 @@ export function usePrescriptionOrders(status = null) {
 
   const updateStatusMutation = useMutation({
     mutationFn: async ({ id, status: newStatus, notes }) => {
-      const res = await api.patch(`/owner/prescriptions/${id}`, {
+      const res = await api.put(`/owner/prescriptions/${id}/status`, {
         status: newStatus,
         notes,
       });
@@ -31,6 +31,23 @@ export function usePrescriptionOrders(status = null) {
     },
     onError: (error) => {
       toast.error(error.message || "Failed to update prescription status");
+    },
+  });
+
+  const convertToOrderMutation = useMutation({
+    mutationFn: async ({ id, data }) => {
+      const res = await api.post(`/owner/prescriptions/${id}/convert`, data);
+      return res?.data || res;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["prescription-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["online-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["pending-orders-count"] });
+      queryClient.invalidateQueries({ queryKey: ["medicines"] });
+      toast.success("Prescription converted to online order!");
+    },
+    onError: (error) => {
+      toast.error(error?.message || "Failed to convert prescription to order");
     },
   });
 
@@ -54,6 +71,8 @@ export function usePrescriptionOrders(status = null) {
     isError: fetchPrescriptions.isError,
     updateStatus: updateStatusMutation.mutateAsync,
     isUpdating: updateStatusMutation.isPending,
+    convertToOrder: convertToOrderMutation.mutateAsync,
+    isConverting: convertToOrderMutation.isPending,
     deletePrescription: deletePrescriptionMutation.mutateAsync,
     isDeleting: deletePrescriptionMutation.isPending,
     refetch: fetchPrescriptions.refetch,

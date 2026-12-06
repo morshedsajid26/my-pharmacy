@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { Send, Bot, User, Loader2, X, MessageSquare, Maximize2, Trash2, Camera } from "lucide-react";
+import { Send, Bot, User, Loader2, X, MessageSquare, Maximize2, Trash2, Camera, ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import Script from "next/script";
 import { useAIAssistant } from "@/hooks/public/useAIAssistant";
+import { useCart } from "@/context/CartContext";
 
 export default function ChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
@@ -20,6 +21,7 @@ export default function ChatWidget() {
   const fileInputRef = useRef(null);
 
   const { sendMessage: sendAIMessage, loadHistory: loadAIHistory } = useAIAssistant();
+  const { addToCart } = useCart();
 
   // Initialize sessionId
   useEffect(() => {
@@ -191,12 +193,18 @@ export default function ChatWidget() {
     try {
       setMessages([...newMessages, { role: "assistant", content: "", isTyping: true }]);
 
-      const replyContent = await sendAIMessage({
+      const replyData = await sendAIMessage({
         messages: newMessages,
         sessionId: sessionId,
       });
 
-      setMessages([...newMessages, { role: "assistant", content: replyContent }]);
+      const replyText = typeof replyData === "string" ? replyData : (replyData?.message || "");
+      const matchedMedicines = Array.isArray(replyData?.medicines) ? replyData.medicines : [];
+
+      setMessages([
+        ...newMessages,
+        { role: "assistant", content: replyText, medicines: matchedMedicines },
+      ]);
     } catch (error) {
       console.error("Chat error:", error);
       setMessages([...newMessages, { role: "assistant", content: `Error: ${error.message}` }]);
@@ -362,6 +370,43 @@ export default function ChatWidget() {
                             />
                           )}
                           {msg.content}
+                          {Array.isArray(msg.medicines) && msg.medicines.length > 0 && (
+                            <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-2">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                Available in Stock
+                              </p>
+                              {msg.medicines.map((med) => {
+                                const discount = Number(med.onlineDiscountPercent) || 0;
+                                const price =
+                                  discount > 0
+                                    ? Number(med.sellingPrice || 0) * (1 - discount / 100)
+                                    : Number(med.sellingPrice || 0);
+                                return (
+                                  <div
+                                    key={med.id}
+                                    className="bg-slate-50 border border-slate-200/80 rounded-xl p-2 flex items-center justify-between gap-2"
+                                  >
+                                    <div className="min-w-0">
+                                      <p className="font-bold text-slate-900 text-xs truncate">
+                                        {med.name}
+                                      </p>
+                                      <p className="text-[10px] text-slate-500 font-mono">
+                                        ৳{price.toFixed(2)} {med.genericName ? `• ${med.genericName}` : ""}
+                                      </p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => addToCart(med, 1)}
+                                      className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-medical-blue-600 hover:bg-medical-blue-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                                    >
+                                      <ShoppingCart size={12} />
+                                      <span>Add</span>
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

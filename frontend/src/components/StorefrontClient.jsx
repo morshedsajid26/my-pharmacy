@@ -291,7 +291,7 @@ export default function StorefrontClient({
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 font-sans">
-      {/* <ChatWidget /> */}
+      <ChatWidget />
 
       {/* FLOATING CART WIDGET */}
       <button

@@ -7,13 +7,17 @@ export const chatWithAI = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Missing messages or sessionId' });
     }
 
-    const message = await aiService.chatWithAIService({
+    const result = await aiService.chatWithAIService({
       messages,
       sessionId,
       user: req.user,
     });
 
-    return res.status(200).json({ success: true, message });
+    return res.status(200).json({
+      success: true,
+      message: result?.message ?? result,
+      medicines: Array.isArray(result?.medicines) ? result.medicines : [],
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message || 'Chat service error' });
   }

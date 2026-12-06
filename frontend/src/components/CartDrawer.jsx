@@ -43,6 +43,7 @@ export default function CartDrawer() {
     getCartOriginalTotal,
     getProductSavings,
     getDeliveryDetails,
+    ensureRoadDistance,
     getCartDeliveryCharge,
     getCartDiscount,
     getCartGrandTotal,
@@ -67,6 +68,12 @@ export default function CartDrawer() {
 
   const activeSelectedAddress = savedAddressesList[selectedAddressIndex] || savedAddressesList[0] || null;
   const deliveryInfo = getDeliveryDetails(activeSelectedAddress);
+
+  useEffect(() => {
+    if (isCartOpen && activeSelectedAddress && typeof ensureRoadDistance === "function") {
+      ensureRoadDistance(activeSelectedAddress);
+    }
+  }, [isCartOpen, activeSelectedAddress, ensureRoadDistance]);
   const [notes, setNotes] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("COD");
   const [checkoutLoading, setCheckoutLoading] = useState(false);

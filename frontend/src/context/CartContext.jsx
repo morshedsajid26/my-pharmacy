@@ -1,15 +1,17 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
-import { parseLocationFromAddress, calculateDistanceKm } from "@/lib/locationUtils";
+import { parseLocationFromAddress, calculateDistanceKm, fetchRoadDistanceKm } from "@/lib/locationUtils";
 
 const CartContext = createContext();
 
 export function CartProvider({ children }) {
   const [cart, setCart] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [roadDistances, setRoadDistances] = useState({});
+  const inflightDistancesRef = useRef(new Set());
   const [settings, setSettings] = useState({
     minOrderForFreeDelivery: 500,
     deliveryCharge: 20,
@@ -190,6 +192,37 @@ export function CartProvider({ children }) {
     return Math.max(0, getCartOriginalTotal() - getCartTotal());
   };
 
+  const ensureRoadDistance = useCallback(
+    async (selectedAddress) => {
+      if (!selectedAddress || settings?.storeLat == null || settings?.storeLng == null) {
+        return;
+      }
+      const parsed = parseLocationFromAddress(selectedAddress);
+      if (!parsed.hasCoordinates) return;
+
+      const key = `${Number(settings.storeLat).toFixed(5)},${Number(settings.storeLng).toFixed(5)}->${Number(parsed.latitude).toFixed(5)},${Number(parsed.longitude).toFixed(5)}`;
+      if (roadDistances[key] !== undefined || inflightDistancesRef.current.has(key)) {
+        return;
+      }
+
+      inflightDistancesRef.current.add(key);
+      try {
+        const km = await fetchRoadDistanceKm(
+          settings.storeLat,
+          settings.storeLng,
+          parsed.latitude,
+          parsed.longitude
+        );
+        if (km !== null) {
+          setRoadDistances((prev) => ({ ...prev, [key]: km }));
+        }
+      } finally {
+        inflightDistancesRef.current.delete(key);
+      }
+    },
+    [settings?.storeLat, settings?.storeLng, roadDistances]
+  );
+
   const getDeliveryDetails = (selectedAddress = null) => {
     const subtotal = getCartTotal();
     const minOrder = Number(settings?.minOrderForFreeDelivery) || 500;
@@ -204,12 +237,20 @@ export function CartProvider({ children }) {
     if (selectedAddress && settings?.storeLat != null && settings?.storeLng != null) {
       const parsed = parseLocationFromAddress(selectedAddress);
       if (parsed.hasCoordinates) {
-        distanceKm = calculateDistanceKm(
-          settings.storeLat,
-          settings.storeLng,
-          parsed.latitude,
-          parsed.longitude
-        );
+        const key = `${Number(settings.storeLat).toFixed(5)},${Number(settings.storeLng).toFixed(5)}->${Number(parsed.latitude).toFixed(5)},${Number(parsed.longitude).toFixed(5)}`;
+        if (roadDistances[key] !== undefined) {
+          distanceKm = roadDistances[key];
+        } else {
+          const straightKm = calculateDistanceKm(
+            settings.storeLat,
+            settings.storeLng,
+            parsed.latitude,
+            parsed.longitude
+          );
+          if (straightKm !== null) {
+            distanceKm = Number((straightKm * 1.3).toFixed(3));
+          }
+        }
       }
     }
 
@@ -270,6 +311,7 @@ export function CartProvider({ children }) {
         getCartOriginalTotal,
         getProductSavings,
         getDeliveryDetails,
+        ensureRoadDistance,
         getCartDeliveryCharge,
         getCartDiscount,
         getCartGrandTotal,

@@ -112,6 +112,7 @@ CRITICAL: Never just say 'It is not available'. You MUST list the exact transcri
   });
 
   const responseMessage = response.choices[0].message;
+  const matchedMap = new Map();
 
   if (responseMessage.tool_calls) {
     completionMessages.push(responseMessage);
@@ -129,6 +130,23 @@ CRITICAL: Never just say 'It is not available'. You MUST list the exact transcri
           },
           take: 5,
         });
+
+        for (const med of results) {
+          if ((med.stock || 0) > 0 && !matchedMap.has(med.id) && matchedMap.size < 6) {
+            matchedMap.set(med.id, {
+              id: med.id,
+              name: med.name,
+              genericName: med.genericName || '',
+              company: med.company || '',
+              category: med.category || '',
+              sellingPrice: med.sellingPrice || 0,
+              onlineDiscountPercent: med.onlineDiscountPercent || 0,
+              purchasePrice: med.purchasePrice || 0,
+              stock: med.stock || 0,
+              image: med.image || null,
+            });
+          }
+        }
 
         completionMessages.push({
           tool_call_id: toolCall.id,
@@ -156,7 +174,10 @@ CRITICAL: Never just say 'It is not available'. You MUST list the exact transcri
       });
     }
 
-    return assistantReply;
+    return {
+      message: assistantReply,
+      medicines: Array.from(matchedMap.values()),
+    };
   }
 
   const assistantReply = responseMessage.content;
@@ -170,7 +191,10 @@ CRITICAL: Never just say 'It is not available'. You MUST list the exact transcri
     });
   }
 
-  return assistantReply;
+  return {
+    message: assistantReply,
+    medicines: [],
+  };
 };
 
 export const getChatHistoryService = async (sessionId, chatId) => {

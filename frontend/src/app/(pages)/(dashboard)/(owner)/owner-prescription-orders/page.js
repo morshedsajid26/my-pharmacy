@@ -13,7 +13,11 @@ import {
   X,
   Phone,
   MapPin,
-  Clock
+  Clock,
+  Plus,
+  Minus,
+  Trash2,
+  ShoppingBag
 } from "lucide-react";
 import { Table } from "@/components/Table";
 import { Button } from "@/components/Button";
@@ -23,16 +27,146 @@ import InputField from "@/components/InputField";
 import Dropdown from "@/components/Dropdown";
 import toast from "react-hot-toast";
 import { usePrescriptionOrders } from "@/hooks/owner/usePrescriptionOrders";
+import { useMedicines } from "@/hooks/owner/useMedicines";
+
+const parseFirstCustomerAddress = (raw) => {
+  if (!raw) return "";
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed[0];
+  } catch {
+    // Plain string address
+  }
+  return String(raw);
+};
 
 export default function PrescriptionOrdersPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [filterStatus, setFilterStatus] = useState("ALL");
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // Modal states
+  // Modal & Order Builder states
   const [viewingOrder, setViewingOrder] = useState(null);
+  const [isCreatingOrder, setIsCreatingOrder] = useState(false);
+  const [medQuery, setMedQuery] = useState("");
+  const [orderItems, setOrderItems] = useState([]);
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [orderNotes, setOrderNotes] = useState("");
 
-  const { prescriptions: orders, isLoading, updateStatus, refetch: fetchOrders } = usePrescriptionOrders(filterStatus);
+  const {
+    prescriptions: orders,
+    isLoading,
+    updateStatus,
+    convertToOrder,
+    isConverting,
+    refetch: fetchOrders,
+  } = usePrescriptionOrders(filterStatus);
+  const { medicines = [] } = useMedicines();
+
+  const openOrderBuilder = (order) => {
+    setIsCreatingOrder(true);
+    setMedQuery("");
+    setOrderItems([]);
+    setDeliveryAddress(parseFirstCustomerAddress(order.customer?.address));
+    setOrderNotes(order.notes || `Prescription (${order.durationDays})`);
+  };
+
+  const closeViewModal = () => {
+    setViewingOrder(null);
+    setIsCreatingOrder(false);
+    setOrderItems([]);
+    setMedQuery("");
+  };
+
+  const filteredBuilderMedicines = useMemo(() => {
+    const q = medQuery.trim().toLowerCase();
+    const inStock = medicines.filter((m) => (m.stock || 0) > 0);
+    if (!q) return inStock.slice(0, 6);
+    return inStock
+      .filter(
+        (m) =>
+          m.name?.toLowerCase().includes(q) ||
+          m.genericName?.toLowerCase().includes(q) ||
+          m.company?.toLowerCase().includes(q)
+      )
+      .slice(0, 8);
+  }, [medicines, medQuery]);
+
+  const addMedicineToOrder = (med) => {
+    setOrderItems((prev) => {
+      const existing = prev.find((i) => i.medicineId === med.id);
+      if (existing) {
+        if (existing.quantity >= (med.stock || 0)) {
+          toast.error(`Only ${med.stock} units available in stock`);
+          return prev;
+        }
+        return prev.map((i) =>
+          i.medicineId === med.id ? { ...i, quantity: i.quantity + 1 } : i
+        );
+      }
+      const discount = Number(med.onlineDiscountPercent) || 0;
+      const effectivePrice =
+        discount > 0
+          ? Number((med.sellingPrice * (1 - discount / 100)).toFixed(2))
+          : Number(med.sellingPrice || 0);
+      return [
+        ...prev,
+        {
+          medicineId: med.id,
+          name: med.name,
+          unitPrice: effectivePrice,
+          maxStock: med.stock || 0,
+          quantity: 1,
+        },
+      ];
+    });
+  };
+
+  const updateOrderItemQty = (medicineId, delta) => {
+    setOrderItems((prev) =>
+      prev
+        .map((item) => {
+          if (item.medicineId !== medicineId) return item;
+          const next = item.quantity + delta;
+          if (next > item.maxStock) {
+            toast.error(`Only ${item.maxStock} units available in stock`);
+            return item;
+          }
+          if (next <= 0) return null;
+          return { ...item, quantity: next };
+        })
+        .filter(Boolean)
+    );
+  };
+
+  const orderSubtotal = useMemo(
+    () => orderItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+    [orderItems]
+  );
+
+  const handleConfirmConvertOrder = async () => {
+    if (!viewingOrder || orderItems.length === 0) {
+      toast.error("Please add at least one medicine");
+      return;
+    }
+    try {
+      await convertToOrder({
+        id: viewingOrder.id,
+        data: {
+          items: orderItems.map((i) => ({
+            medicineId: i.medicineId,
+            quantity: i.quantity,
+            name: i.name,
+          })),
+          deliveryAddress,
+          notes: orderNotes,
+        },
+      });
+      closeViewModal();
+    } catch {
+      // Handled in hook
+    }
+  };
 
   const handleStatusChange = async (orderId, newStatus) => {
     setIsUpdating(true);
@@ -191,7 +325,7 @@ export default function PrescriptionOrdersPage() {
                   Order Details
                 </h3>
                 <button 
-                  onClick={() => setViewingOrder(null)}
+                  onClick={closeViewModal}
                   className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-500 rounded-xl transition-all"
                 >
                   <X size={18} />
@@ -207,7 +341,7 @@ export default function PrescriptionOrdersPage() {
                 </div>
 
                 {/* Actions */}
-                {viewingOrder.status === "PENDING" && (
+                {viewingOrder.status === "PENDING" && !isCreatingOrder && (
                   <div className="flex gap-3">
                     <Button 
                       onClick={() => handleStatusChange(viewingOrder.id, "APPROVED")}
@@ -223,6 +357,124 @@ export default function PrescriptionOrdersPage() {
                       className="flex-1 text-red-600 hover:bg-red-50 hover:text-red-700 gap-2 border-red-200"
                     >
                       <XCircle size={16} /> Reject
+                    </Button>
+                  </div>
+                )}
+
+                {["PENDING", "APPROVED"].includes(viewingOrder.status) && !isCreatingOrder && (
+                  <Button
+                    onClick={() => openOrderBuilder(viewingOrder)}
+                    className="w-full gap-2 bg-medical-blue-600 hover:bg-medical-blue-700 text-white"
+                  >
+                    <ShoppingBag size={16} />
+                    <span>Create Order from Prescription</span>
+                  </Button>
+                )}
+
+                {isCreatingOrder && (
+                  <div className="bg-slate-50 p-4 rounded-2xl border border-medical-blue-200 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-black text-medical-blue-700 uppercase tracking-wider flex items-center gap-1.5">
+                        <ShoppingBag size={13} />
+                        <span>Build Online Order</span>
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() => setIsCreatingOrder(false)}
+                        className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={medQuery}
+                      onChange={(e) => setMedQuery(e.target.value)}
+                      placeholder="Search in-stock medicines..."
+                      className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl outline-none focus:border-medical-blue-500"
+                    />
+
+                    <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                      {filteredBuilderMedicines.map((med) => (
+                        <button
+                          key={med.id}
+                          type="button"
+                          onClick={() => addMedicineToOrder(med)}
+                          className="w-full px-2.5 py-2 bg-white hover:bg-medical-blue-50 border border-slate-200/80 rounded-xl flex items-center justify-between text-left text-xs transition-colors cursor-pointer"
+                        >
+                          <div className="min-w-0 pr-2">
+                            <p className="font-bold text-slate-800 truncate">{med.name}</p>
+                            <p className="text-[10px] text-slate-400">Stock: {med.stock}</p>
+                          </div>
+                          <span className="inline-flex items-center gap-1 font-bold text-medical-blue-600 shrink-0">
+                            ৳{Number(med.sellingPrice || 0).toFixed(0)} <Plus size={13} />
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {orderItems.length > 0 && (
+                      <div className="space-y-2 border-t border-slate-200 pt-3">
+                        <p className="text-[11px] font-bold text-slate-600">Selected Medicines</p>
+                        {orderItems.map((item) => (
+                          <div
+                            key={item.medicineId}
+                            className="bg-white p-2 rounded-xl border border-slate-200 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="font-bold text-slate-800 truncate">{item.name}</p>
+                              <p className="text-[10px] text-slate-500 font-mono">
+                                ৳{(item.unitPrice * item.quantity).toFixed(2)}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => updateOrderItemQty(item.medicineId, -1)}
+                                className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
+                              >
+                                <Minus size={11} />
+                              </button>
+                              <span className="w-6 text-center font-bold font-mono">{item.quantity}</span>
+                              <button
+                                type="button"
+                                onClick={() => updateOrderItemQty(item.medicineId, 1)}
+                                className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
+                              >
+                                <Plus size={11} />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase block">
+                        Delivery Address
+                      </label>
+                      <input
+                        type="text"
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        placeholder="Customer delivery address..."
+                        className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl outline-none focus:border-medical-blue-500"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-800 pt-1">
+                      <span>Items Subtotal:</span>
+                      <span className="font-mono text-sm text-medical-blue-700">৳{orderSubtotal.toFixed(2)}</span>
+                    </div>
+
+                    <Button
+                      onClick={handleConfirmConvertOrder}
+                      disabled={isConverting || orderItems.length === 0}
+                      className="w-full gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      {isConverting ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle size={15} />}
+                      <span>Confirm &amp; Create Order</span>
                     </Button>
                   </div>
                 )}

@@ -3,6 +3,7 @@ import {
   getAllPrescriptionsAdmin,
   updatePrescriptionStatus,
   deletePrescription,
+  convertPrescriptionToOrder,
 } from './prescription.controller.js';
 import { protect, requireStaffOrAdmin } from '../../../middlewares/auth.js';
 
@@ -12,6 +13,7 @@ router.use(protect, requireStaffOrAdmin);
 
 router.get('/', getAllPrescriptionsAdmin);
 router.put('/:id/status', updatePrescriptionStatus);
+router.post('/:id/convert', convertPrescriptionToOrder);
 router.delete('/:id', deletePrescription);
 
 export default router;

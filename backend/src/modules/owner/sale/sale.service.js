@@ -90,3 +90,179 @@ export const recordSaleService = async ({ items, totalAmount, customerId, paidAm
     });
   });
 };
+
+export const returnSaleService = async (saleId, payload = {}) => {
+  const { items: requestedItems, refundAmount } = payload || {};
+
+  return await prisma.$transaction(async (tx) => {
+    const sale = await tx.sale.findUnique({
+      where: { id: saleId },
+      include: {
+        items: { include: { medicine: true } },
+        customer: true,
+      },
+    });
+
+    if (!sale) {
+      throw new Error('Sale record not found');
+    }
+
+    const qtyBySaleItemId = new Map();
+
+    if (requestedItems !== undefined && requestedItems !== null) {
+      if (!Array.isArray(requestedItems) || requestedItems.length === 0) {
+        throw new Error('Please select at least one item to return');
+      }
+
+      for (const reqItem of requestedItems) {
+        const qty = Number(reqItem?.quantity || 0);
+        if (!Number.isInteger(qty) || qty < 0) {
+          throw new Error('Return quantity must be a whole number');
+        }
+        if (qty === 0) continue;
+
+        const saleItem = sale.items.find(
+          (item) =>
+            (reqItem.saleItemId && item.id === reqItem.saleItemId) ||
+            (!reqItem.saleItemId && reqItem.medicineId && item.medicineId === reqItem.medicineId)
+        );
+
+        if (!saleItem) {
+          throw new Error('Selected item does not belong to this sale');
+        }
+
+        const accumulatedQty = (qtyBySaleItemId.get(saleItem.id) || 0) + qty;
+        if (accumulatedQty > saleItem.quantity) {
+          throw new Error(`Return quantity exceeds sold quantity for ${saleItem.medicine?.name || 'item'}`);
+        }
+        qtyBySaleItemId.set(saleItem.id, accumulatedQty);
+      }
+
+      if (qtyBySaleItemId.size === 0) {
+        throw new Error('Please select at least one item to return');
+      }
+    } else {
+      for (const item of sale.items) {
+        qtyBySaleItemId.set(item.id, item.quantity);
+      }
+    }
+
+    let totalOriginalQty = 0;
+    let totalReturnedQty = 0;
+    let returnedSubtotal = 0;
+    let returnedCost = 0;
+
+    for (const saleItem of sale.items) {
+      totalOriginalQty += saleItem.quantity;
+      const returnQty = qtyBySaleItemId.get(saleItem.id) || 0;
+      if (returnQty <= 0) continue;
+
+      totalReturnedQty += returnQty;
+      returnedSubtotal += returnQty * (saleItem.unitPrice || 0);
+      returnedCost += returnQty * (saleItem.medicine?.buyPrice || 0);
+
+      const med = await tx.medicine.findUnique({
+        where: { id: saleItem.medicineId },
+        select: { stock: true },
+      });
+      if (med) {
+        const newStock = (med.stock || 0) + returnQty;
+        await tx.medicine.update({
+          where: { id: saleItem.medicineId },
+          data: {
+            stock: newStock,
+            status: newStock === 0 ? 'Out of Stock' : newStock <= 10 ? 'Low' : 'In Stock',
+          },
+        });
+      }
+
+      if (returnQty >= saleItem.quantity) {
+        await tx.saleItem.delete({ where: { id: saleItem.id } });
+      } else {
+        const remainingQty = saleItem.quantity - returnQty;
+        await tx.saleItem.update({
+          where: { id: saleItem.id },
+          data: {
+            quantity: remainingQty,
+            totalPrice: Number((remainingQty * (saleItem.unitPrice || 0)).toFixed(2)),
+          },
+        });
+      }
+    }
+
+    const maxRefund = Number((sale.totalAmount || 0).toFixed(2));
+    let finalRefundAmount;
+    if (refundAmount !== undefined && refundAmount !== null && refundAmount !== '') {
+      const parsedRefund = Number(refundAmount);
+      if (!Number.isFinite(parsedRefund) || parsedRefund < 0 || parsedRefund > maxRefund) {
+        throw new Error(`Refund amount must be between 0 and ${maxRefund}`);
+      }
+      finalRefundAmount = Number(parsedRefund.toFixed(2));
+    } else {
+      finalRefundAmount = Math.min(maxRefund, Number(returnedSubtotal.toFixed(2)));
+    }
+
+    const currentDue = sale.dueAmount || 0;
+    const dueReduction = Number(Math.min(currentDue, finalRefundAmount).toFixed(2));
+    const cashRefund = Number(Math.max(0, finalRefundAmount - dueReduction).toFixed(2));
+
+    if (sale.customerId && sale.customer) {
+      const nextTotalSpent = Math.max(0, Number(((sale.customer.totalSpent || 0) - finalRefundAmount).toFixed(2)));
+      const nextCustomerDue = Math.max(0, Number(((sale.customer.dueAmount || 0) - dueReduction).toFixed(2)));
+      await tx.customer.update({
+        where: { id: sale.customerId },
+        data: {
+          totalSpent: nextTotalSpent,
+          dueAmount: nextCustomerDue,
+        },
+      });
+    }
+
+    const isFullReturn = totalReturnedQty >= totalOriginalQty;
+
+    if (isFullReturn) {
+      await tx.saleItem.deleteMany({ where: { saleId: sale.id } });
+      await tx.sale.delete({ where: { id: sale.id } });
+
+      return {
+        id: sale.id,
+        invoiceNo: sale.invoiceNo,
+        isFullReturn: true,
+        refundedAmount: finalRefundAmount,
+        cashRefund,
+        dueReduction,
+        sale: null,
+      };
+    }
+
+    const nextTotalAmount = Number(Math.max(0, (sale.totalAmount || 0) - finalRefundAmount).toFixed(2));
+    const nextDueAmount = Number(Math.max(0, currentDue - dueReduction).toFixed(2));
+    const nextPaidAmount = Number(Math.max(0, (sale.paidAmount || 0) - cashRefund).toFixed(2));
+    const nextProfit = Number(((sale.profit || 0) - (finalRefundAmount - returnedCost)).toFixed(2));
+
+    const updatedSale = await tx.sale.update({
+      where: { id: sale.id },
+      data: {
+        totalAmount: nextTotalAmount,
+        paidAmount: nextPaidAmount,
+        dueAmount: nextDueAmount,
+        profit: nextProfit,
+      },
+      include: {
+        items: { include: { medicine: true } },
+        customer: true,
+        staff: { select: { id: true, name: true, role: true } },
+      },
+    });
+
+    return {
+      id: updatedSale.id,
+      invoiceNo: updatedSale.invoiceNo,
+      isFullReturn: false,
+      refundedAmount: finalRefundAmount,
+      cashRefund,
+      dueReduction,
+      sale: updatedSale,
+    };
+  });
+};

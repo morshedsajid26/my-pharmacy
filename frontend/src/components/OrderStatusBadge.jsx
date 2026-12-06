@@ -49,6 +49,14 @@ export function OrderStatusBadge({ status }) {
       </span>
     );
   }
+  if (s === "CANCELLED") {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">
+        <X size={11} strokeWidth={2.5} />
+        <span>Cancelled</span>
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200/80 whitespace-nowrap">
       <X size={11} strokeWidth={2.5} />

@@ -17,3 +17,16 @@ export const recordSale = async (req, res) => {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
+
+export const returnSale = async (req, res) => {
+  try {
+    const result = await saleService.returnSaleService(req.params.id, req.body);
+    return res.status(200).json({
+      success: true,
+      message: `Sale #${result.invoiceNo} ${result.isFullReturn ? 'returned' : 'partially returned'} (Refund: ৳${result.refundedAmount})`,
+      data: result,
+    });
+  } catch (error) {
+    return res.status(400).json({ success: false, message: error.message });
+  }
+};

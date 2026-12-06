@@ -1,33 +1,33 @@
 import prisma from '../../../config/db.js';
 import { getSslCommerz } from '../../../config/sslcommerz.js';
+import {
+  parseCoordsFromAddress,
+  calculateRoadDistanceKm,
+} from '../../../utils/distance.js';
 
-const parseCoordsFromAddress = (rawAddress = '') => {
-  if (!rawAddress || typeof rawAddress !== 'string') return null;
-  const gpsRegex = /\[?GPS:\s*([-+]?[0-9]*\.?[0-9]+)\s*,\s*([-+]?[0-9]*\.?[0-9]+)\]?/i;
-  const match = rawAddress.match(gpsRegex);
-  if (match) {
-    const lat = parseFloat(match[1]);
-    const lng = parseFloat(match[2]);
-    if (!isNaN(lat) && !isNaN(lng)) return { lat, lng };
+export const createOnlineOrderService = async (
+  customer,
+  { items, notes, deliveryAddress, paymentMethod = 'COD' },
+  baseUrl = ''
+) => {
+  const preSettings = await prisma.storefrontSetting.findUnique({
+    where: { id: 'settings' },
+  });
+  const customerCoords = parseCoordsFromAddress(deliveryAddress);
+  let preComputedRoadKm = null;
+  if (
+    customerCoords &&
+    preSettings?.storeLat != null &&
+    preSettings?.storeLng != null
+  ) {
+    preComputedRoadKm = await calculateRoadDistanceKm(
+      Number(preSettings.storeLat),
+      Number(preSettings.storeLng),
+      customerCoords.lat,
+      customerCoords.lng
+    );
   }
-  return null;
-};
 
-const calculateDistanceKm = (lat1, lon1, lat2, lon2) => {
-  const R = 6371; // Earth radius in km
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-};
-
-export const createOnlineOrderService = async (customer, { items, notes, deliveryAddress, paymentMethod = 'COD' }) => {
   const result = await prisma.$transaction(async (tx) => {
     const settings = (await tx.storefrontSetting.findUnique({
       where: { id: 'settings' },
@@ -79,21 +79,9 @@ export const createOnlineOrderService = async (customer, { items, notes, deliver
     let deliveryCharge = 0;
     const minFreeOrder = Number(settings.minOrderForFreeDelivery) || 500;
     if (subtotal > 0 && subtotal < minFreeOrder) {
-      const customerCoords = parseCoordsFromAddress(deliveryAddress);
       const perKmRate = Number(settings.deliveryChargePerKm ?? 5);
-      if (
-        customerCoords &&
-        settings.storeLat != null &&
-        settings.storeLng != null &&
-        perKmRate > 0
-      ) {
-        const distanceKm = calculateDistanceKm(
-          Number(settings.storeLat),
-          Number(settings.storeLng),
-          customerCoords.lat,
-          customerCoords.lng
-        );
-        deliveryCharge = Math.max(perKmRate, Math.round(distanceKm * perKmRate));
+      if (preComputedRoadKm !== null && perKmRate > 0) {
+        deliveryCharge = Math.max(perKmRate, Math.round(preComputedRoadKm * perKmRate));
       } else {
         deliveryCharge = Number(settings.deliveryCharge ?? 20);
       }
@@ -136,7 +124,8 @@ export const createOnlineOrderService = async (customer, { items, notes, deliver
   });
 
   if (paymentMethod === 'SSLCOMMERZ') {
-    const backendUrl = `http://localhost:${process.env.PORT || 5000}`;
+    const backendUrl =
+      process.env.BACKEND_URL || baseUrl || `http://localhost:${process.env.PORT || 5000}`;
     const sslData = {
       total_amount: result.totalAmount,
       currency: 'BDT',
@@ -218,4 +207,98 @@ export const getCustomerStatsService = async (customerId) => {
     pendingOrders,
     totalPrescriptions: prescriptions,
   };
+};
+
+export const retryOrderPaymentService = async (customer, orderId, baseUrl = '') => {
+  const existingOrder = await prisma.onlineOrder.findFirst({
+    where: { id: orderId, customerId: customer.id },
+  });
+
+  if (!existingOrder) {
+    throw new Error('Order not found');
+  }
+  if (existingOrder.paymentStatus === 'PAID') {
+    throw new Error('Order is already paid');
+  }
+  if (['DELIVERED', 'REJECTED', 'CANCELLED'].includes(String(existingOrder.status || '').toUpperCase())) {
+    throw new Error('Payment cannot be retried for this order');
+  }
+
+  const randomStr = Math.random().toString(36).substring(2, 6).toUpperCase();
+  const transactionId = `TXN-${Date.now()}-${randomStr}`;
+
+  const updatedOrder = await prisma.onlineOrder.update({
+    where: { id: existingOrder.id },
+    data: {
+      paymentMethod: 'SSLCOMMERZ',
+      paymentStatus: 'UNPAID',
+      transactionId,
+    },
+  });
+
+  const backendUrl =
+    process.env.BACKEND_URL || baseUrl || `http://localhost:${process.env.PORT || 5000}`;
+
+  const sslData = {
+    total_amount: updatedOrder.totalAmount,
+    currency: 'BDT',
+    tran_id: updatedOrder.transactionId,
+    success_url: `${backendUrl}/api/user/payment/success`,
+    fail_url: `${backendUrl}/api/user/payment/fail`,
+    cancel_url: `${backendUrl}/api/user/payment/cancel`,
+    ipn_url: `${backendUrl}/api/user/payment/ipn`,
+    shipping_method: 'Courier',
+    product_name: 'Medicines',
+    product_category: 'Healthcare',
+    product_profile: 'general',
+    cus_name: updatedOrder.customerName,
+    cus_email: customer.email || 'customer@pharmacy.com',
+    cus_add1: updatedOrder.address,
+    cus_city: 'Dhaka',
+    cus_state: 'Dhaka',
+    cus_postcode: '1200',
+    cus_country: 'Bangladesh',
+    cus_phone: updatedOrder.customerPhone,
+    ship_name: updatedOrder.customerName,
+    ship_add1: updatedOrder.address,
+    ship_city: 'Dhaka',
+    ship_state: 'Dhaka',
+    ship_postcode: 1200,
+    ship_country: 'Bangladesh',
+  };
+
+  const ssl = getSslCommerz();
+  const apiResponse = await ssl.init(sslData);
+
+  if (!apiResponse?.GatewayPageURL) {
+    throw new Error('Failed to initialize payment gateway.');
+  }
+
+  return {
+    success: true,
+    gatewayUrl: apiResponse.GatewayPageURL,
+    orderNo: updatedOrder.orderNo,
+    totalAmount: updatedOrder.totalAmount,
+  };
+};
+
+export const cancelCustomerOrderService = async (customerId, orderId) => {
+  const existingOrder = await prisma.onlineOrder.findFirst({
+    where: { id: orderId, customerId },
+  });
+
+  if (!existingOrder) {
+    throw new Error('Order not found');
+  }
+  if (String(existingOrder.status || '').toUpperCase() !== 'PENDING') {
+    throw new Error('Only pending orders can be cancelled');
+  }
+  if (existingOrder.paymentStatus === 'PAID') {
+    throw new Error('Paid orders cannot be cancelled directly. Please contact pharmacy support.');
+  }
+
+  return await prisma.onlineOrder.update({
+    where: { id: existingOrder.id },
+    data: { status: 'CANCELLED' },
+  });
 };

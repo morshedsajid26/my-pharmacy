@@ -71,3 +71,108 @@ export async function sendOtpEmail(toEmail, otpCode) {
     return false;
   }
 }
+
+export async function sendBackInStockEmail(
+  toEmail,
+  { customerName = "Valued Customer", medicineName, sellingPrice = 0, storefrontUrl = "" }
+) {
+  if (!toEmail) return false;
+  const transporter = getTransporter();
+  const baseUrl = storefrontUrl || process.env.FRONTEND_URL || "http://localhost:3000";
+
+  const htmlContent = `
+    <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc; padding: 36px 20px; color: #1e293b;">
+      <div style="max-width: 520px; margin: 0 auto; background-color: #ffffff; border-radius: 18px; overflow: hidden; border: 1px solid #e2e8f0;">
+        <div style="background-color: #0d9488; padding: 24px 28px;">
+          <h1 style="color: #ffffff; font-size: 19px; font-weight: 800; margin: 0;">S&amp;S Pharmacy</h1>
+          <p style="color: #ccfbf1; font-size: 12px; margin: 4px 0 0 0;">Back-in-Stock Restock Alert</p>
+        </div>
+        <div style="padding: 28px;">
+          <h2 style="font-size: 18px; font-weight: 700; color: #0f172a; margin-top: 0;">Good news, ${customerName}!</h2>
+          <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+            The medicine you requested is now back in stock and ready for delivery:
+          </p>
+          <div style="background-color: #f0fdfa; border: 1px solid #99f6e4; border-radius: 12px; padding: 16px; margin: 18px 0;">
+            <p style="font-size: 16px; font-weight: 800; color: #0f172a; margin: 0;">${medicineName}</p>
+            <p style="font-size: 13px; color: #0f766e; font-weight: 700; margin: 6px 0 0 0;">Price: ৳${Number(sellingPrice || 0).toFixed(2)}</p>
+          </div>
+          <a href="${baseUrl}/shop" style="display: inline-block; background-color: #0d9488; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 13px; padding: 11px 22px; border-radius: 10px;">
+            Order Now
+          </a>
+        </div>
+      </div>
+    </div>
+  `;
+
+  if (!transporter) {
+    console.log(`\n📧 [SIMULATION] Back-in-stock email to ${toEmail}: ${medicineName} (৳${sellingPrice})`);
+    return true;
+  }
+
+  try {
+    const fromName = process.env.SMTP_FROM || "S&S Pharmacy <noreply@pharmapro.com>";
+    await transporter.sendMail({
+      from: fromName,
+      to: toEmail,
+      subject: `💊 [S&S Pharmacy] ${medicineName} is Back in Stock!`,
+      html: htmlContent,
+    });
+    return true;
+  } catch (error) {
+    console.error("❌ Failed to send back-in-stock email:", error);
+    return false;
+  }
+}
+
+export async function sendOrderUpdateEmail(
+  toEmail,
+  { customerName = "Valued Customer", orderNo, status = "ACCEPTED", totalAmount = 0 }
+) {
+  if (!toEmail) return false;
+  const transporter = getTransporter();
+  const baseUrl = process.env.FRONTEND_URL || "http://localhost:3000";
+
+  const htmlContent = `
+    <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc; padding: 36px 20px; color: #1e293b;">
+      <div style="max-width: 520px; margin: 0 auto; background-color: #ffffff; border-radius: 18px; overflow: hidden; border: 1px solid #e2e8f0;">
+        <div style="background-color: #0284c7; padding: 24px 28px;">
+          <h1 style="color: #ffffff; font-size: 19px; font-weight: 800; margin: 0;">S&amp;S Pharmacy</h1>
+          <p style="color: #e0f2fe; font-size: 12px; margin: 4px 0 0 0;">Order Confirmation &amp; Status Update</p>
+        </div>
+        <div style="padding: 28px;">
+          <h2 style="font-size: 18px; font-weight: 700; color: #0f172a; margin-top: 0;">Hello ${customerName},</h2>
+          <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+            Your prescription has been reviewed and converted into an order.
+          </p>
+          <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin: 18px 0;">
+            <p style="font-size: 13px; margin: 0 0 6px 0;"><strong>Order No:</strong> ${orderNo}</p>
+            <p style="font-size: 13px; margin: 0 0 6px 0;"><strong>Status:</strong> ${status}</p>
+            <p style="font-size: 13px; margin: 0;"><strong>Total Amount:</strong> ৳${Number(totalAmount || 0).toFixed(2)}</p>
+          </div>
+          <a href="${baseUrl}/customer-orders" style="display: inline-block; background-color: #0284c7; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 13px; padding: 11px 22px; border-radius: 10px;">
+            View My Orders
+          </a>
+        </div>
+      </div>
+    </div>
+  `;
+
+  if (!transporter) {
+    console.log(`\n📧 [SIMULATION] Order update email to ${toEmail}: ${orderNo} (${status}) - ৳${totalAmount}`);
+    return true;
+  }
+
+  try {
+    const fromName = process.env.SMTP_FROM || "S&S Pharmacy <noreply@pharmapro.com>";
+    await transporter.sendMail({
+      from: fromName,
+      to: toEmail,
+      subject: `📦 [S&S Pharmacy] Order ${orderNo} - ${status}`,
+      html: htmlContent,
+    });
+    return true;
+  } catch (error) {
+    console.error("❌ Failed to send order update email:", error);
+    return false;
+  }
+}

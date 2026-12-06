@@ -447,5 +447,45 @@ export const calculateDistanceKm = (lat1, lon1, lat2, lon2) => {
   return R * c;
 };
 
+const roadDistanceCache = new Map();
+
+/**
+ * Fetch real road distance (km) via OSRM with in-memory cache and Haversine * 1.3 fallback.
+ */
+export const fetchRoadDistanceKm = async (lat1, lon1, lat2, lon2) => {
+  const straightKm = calculateDistanceKm(lat1, lon1, lat2, lon2);
+  if (straightKm === null) return null;
+
+  const key = `${Number(lat1).toFixed(5)},${Number(lon1).toFixed(5)}->${Number(lat2).toFixed(5)},${Number(lon2).toFixed(5)}`;
+  if (roadDistanceCache.has(key)) {
+    return roadDistanceCache.get(key);
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 2500);
+
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${Number(lon1)},${Number(lat1)};${Number(lon2)},${Number(lat2)}?overview=false`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (res.ok) {
+      const data = await res.json();
+      const meters = data?.routes?.[0]?.distance;
+      if (typeof meters === "number" && !Number.isNaN(meters) && meters >= 0) {
+        const km = meters / 1000;
+        roadDistanceCache.set(key, km);
+        return km;
+      }
+    }
+  } catch {
+    // Fallback below
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  const estimateKm = Number((straightKm * 1.3).toFixed(3));
+  roadDistanceCache.set(key, estimateKm);
+  return estimateKm;
+};
+
 
 
