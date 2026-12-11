@@ -159,7 +159,7 @@ export const returnSaleService = async (saleId, payload = {}) => {
 
       totalReturnedQty += returnQty;
       returnedSubtotal += returnQty * (saleItem.unitPrice || 0);
-      returnedCost += returnQty * (saleItem.medicine?.buyPrice || 0);
+      returnedCost += returnQty * (saleItem.medicine?.purchasePrice || 0);
 
       const med = await tx.medicine.findUnique({
         where: { id: saleItem.medicineId },

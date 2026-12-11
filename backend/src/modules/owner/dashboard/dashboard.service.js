@@ -19,6 +19,7 @@ export const getDashboardSummaryService = async () => {
     yearlyShopSalesAgg,
     yearlyPurchaseAgg,
     totalTransactions,
+    monthlyTransactions,
   ] = await Promise.all([
     prisma.sale.aggregate({
       where: { date: { gte: today } },
@@ -32,7 +33,7 @@ export const getDashboardSummaryService = async () => {
       select: { stock: true, purchasePrice: true, status: true },
     }),
     prisma.onlineOrder.aggregate({
-      where: { status: 'APPROVED' },
+      where: { status: { in: ['DELIVERED', 'APPROVED'] } },
       _sum: { deliveryCharge: true },
     }),
     prisma.sale.aggregate({
@@ -60,6 +61,7 @@ export const getDashboardSummaryService = async () => {
       _sum: { totalAmount: true },
     }),
     prisma.sale.count(),
+    prisma.sale.count({ where: { date: { gte: startOfMonth } } }),
   ]);
 
   const totalStockValue = medicines.reduce((acc, med) => acc + med.stock * med.purchasePrice, 0);
@@ -95,6 +97,7 @@ export const getDashboardSummaryService = async () => {
     stockOutCount,
     totalMedicines: medicines.length,
     totalTransactions,
+    monthlyTransactions,
     totalDeliveryCharge: totalDeliveryChargeAgg._sum.deliveryCharge || 0,
   };
 };
@@ -117,7 +120,7 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
       ? new Date(targetYear, targetMonth, now.getDate() + 1, 0, 0, 0, 0)
       : new Date(targetYear, targetMonth + 1, 1, 0, 0, 0, 0);
 
-    const [monthSales, monthPurchases] = await Promise.all([
+    const [monthSales, monthPurchases, monthExpenses] = await Promise.all([
       prisma.sale.findMany({
         where: {
           date: {
@@ -144,6 +147,20 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
           totalAmount: true,
         },
       }),
+      prisma.expense
+        ? prisma.expense.findMany({
+            where: {
+              date: {
+                gte: startOfMonth,
+                lt: endOfPeriod,
+              },
+            },
+            select: {
+              date: true,
+              amount: true,
+            },
+          }).catch(() => [])
+        : Promise.resolve([]),
     ]);
 
     const monthName = months[targetMonth];
@@ -153,6 +170,7 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
 
       const daySales = monthSales.filter((s) => new Date(s.date).getDate() === day);
       const dayPurchases = monthPurchases.filter((p) => new Date(p.date).getDate() === day);
+      const dayExpenses = monthExpenses.filter((e) => new Date(e.date).getDate() === day);
 
       const onlineAmt = daySales
         .filter((s) => s.isOnline)
@@ -160,7 +178,8 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
       const shopAmt = daySales
         .filter((s) => !s.isOnline)
         .reduce((sum, s) => sum + (s.totalAmount || 0), 0);
-      const totalProfit = daySales.reduce((sum, s) => sum + (s.profit || 0), 0);
+      const grossProfit = daySales.reduce((sum, s) => sum + (s.profit || 0), 0);
+      const dayExpense = dayExpenses.reduce((sum, e) => sum + (e.amount || 0), 0);
       const totalPurchase = dayPurchases.reduce((sum, p) => sum + (p.totalAmount || 0), 0);
 
       const label = `${day} ${monthName}`;
@@ -173,7 +192,9 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
         onlineSales: onlineAmt,
         shopSales: shopAmt,
         purchase: totalPurchase,
-        profit: totalProfit,
+        expenses: dayExpense,
+        grossProfit,
+        profit: grossProfit - dayExpense,
       });
     }
   } else if (range === 'year') {
@@ -183,7 +204,7 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
       const yearDate = new Date(year, 0, 1);
       const nextYearDate = new Date(year + 1, 0, 1);
 
-      const [yearlyOnlineSales, yearlyShopSales, yearlyPurchase] = await Promise.all([
+      const [yearlyOnlineSales, yearlyShopSales, yearlyPurchase, yearlyExpenseAgg] = await Promise.all([
         prisma.sale.aggregate({
           where: { date: { gte: yearDate, lt: nextYearDate }, isOnline: true },
           _sum: { totalAmount: true, profit: true },
@@ -196,10 +217,18 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
           where: { date: { gte: yearDate, lt: nextYearDate } },
           _sum: { totalAmount: true },
         }),
+        prisma.expense
+          ? prisma.expense.aggregate({
+              where: { date: { gte: yearDate, lt: nextYearDate } },
+              _sum: { amount: true },
+            }).catch(() => ({ _sum: { amount: 0 } }))
+          : Promise.resolve({ _sum: { amount: 0 } }),
       ]);
 
       const onlineAmt = yearlyOnlineSales._sum.totalAmount || 0;
       const shopAmt = yearlyShopSales._sum.totalAmount || 0;
+      const grossProfit = (yearlyOnlineSales._sum.profit || 0) + (yearlyShopSales._sum.profit || 0);
+      const yearlyExpense = yearlyExpenseAgg._sum.amount || 0;
 
       chartData.push({
         name: String(year),
@@ -207,7 +236,9 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
         onlineSales: onlineAmt,
         shopSales: shopAmt,
         purchase: yearlyPurchase._sum.totalAmount || 0,
-        profit: (yearlyOnlineSales._sum.profit || 0) + (yearlyShopSales._sum.profit || 0),
+        expenses: yearlyExpense,
+        grossProfit,
+        profit: grossProfit - yearlyExpense,
       });
     }
   } else {
@@ -215,7 +246,7 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
       const monthDate = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const nextMonthDate = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
 
-      const [monthlyOnlineSales, monthlyShopSales, monthlyPurchase] = await Promise.all([
+      const [monthlyOnlineSales, monthlyShopSales, monthlyPurchase, monthlyExpenseAgg] = await Promise.all([
         prisma.sale.aggregate({
           where: { date: { gte: monthDate, lt: nextMonthDate }, isOnline: true },
           _sum: { totalAmount: true, profit: true },
@@ -228,10 +259,18 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
           where: { date: { gte: monthDate, lt: nextMonthDate } },
           _sum: { totalAmount: true },
         }),
+        prisma.expense
+          ? prisma.expense.aggregate({
+              where: { date: { gte: monthDate, lt: nextMonthDate } },
+              _sum: { amount: true },
+            }).catch(() => ({ _sum: { amount: 0 } }))
+          : Promise.resolve({ _sum: { amount: 0 } }),
       ]);
 
       const onlineAmt = monthlyOnlineSales._sum.totalAmount || 0;
       const shopAmt = monthlyShopSales._sum.totalAmount || 0;
+      const grossProfit = (monthlyOnlineSales._sum.profit || 0) + (monthlyShopSales._sum.profit || 0);
+      const monthlyExpense = monthlyExpenseAgg._sum.amount || 0;
 
       chartData.push({
         name: months[monthDate.getMonth()],
@@ -239,7 +278,9 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
         onlineSales: onlineAmt,
         shopSales: shopAmt,
         purchase: monthlyPurchase._sum.totalAmount || 0,
-        profit: (monthlyOnlineSales._sum.profit || 0) + (monthlyShopSales._sum.profit || 0),
+        expenses: monthlyExpense,
+        grossProfit,
+        profit: grossProfit - monthlyExpense,
       });
     }
   }
@@ -264,7 +305,7 @@ export const getDailyLedgerService = async (year, month) => {
   const startDate = new Date(year, month, 1);
   const endDate = new Date(year, month + 1, 1);
 
-  const [sales, purchases] = await Promise.all([
+  const [sales, purchases, expenses] = await Promise.all([
     prisma.sale.findMany({
       where: { date: { gte: startDate, lt: endDate } },
       select: { date: true, totalAmount: true, profit: true, isOnline: true },
@@ -273,6 +314,12 @@ export const getDailyLedgerService = async (year, month) => {
       where: { date: { gte: startDate, lt: endDate } },
       select: { date: true, totalAmount: true },
     }),
+    prisma.expense
+      ? prisma.expense.findMany({
+          where: { date: { gte: startDate, lt: endDate } },
+          select: { date: true, amount: true },
+        }).catch(() => [])
+      : Promise.resolve([]),
   ]);
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -282,6 +329,8 @@ export const getDailyLedgerService = async (year, month) => {
     onlineSales: 0,
     shopSales: 0,
     purchases: 0,
+    expenses: 0,
+    grossProfit: 0,
     profit: 0,
     transactions: 0,
   }));
@@ -295,7 +344,7 @@ export const getDailyLedgerService = async (year, month) => {
       } else {
         ledger[day - 1].shopSales += sale.totalAmount;
       }
-      ledger[day - 1].profit += sale.profit;
+      ledger[day - 1].grossProfit += sale.profit;
       ledger[day - 1].transactions += 1;
     }
   });
@@ -305,6 +354,17 @@ export const getDailyLedgerService = async (year, month) => {
     if (day >= 1 && day <= daysInMonth) {
       ledger[day - 1].purchases += purchase.totalAmount;
     }
+  });
+
+  expenses.forEach((expense) => {
+    const day = new Date(expense.date).getDate();
+    if (day >= 1 && day <= daysInMonth) {
+      ledger[day - 1].expenses += expense.amount || 0;
+    }
+  });
+
+  ledger.forEach((row) => {
+    row.profit = row.grossProfit - row.expenses;
   });
 
   return ledger;

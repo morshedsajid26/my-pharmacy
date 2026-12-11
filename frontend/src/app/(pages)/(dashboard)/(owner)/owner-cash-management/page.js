@@ -259,7 +259,7 @@ export default function CashManagementPage() {
         key: "title",
         Title: "Description / Title",
         
-        width: "20%",
+        width: "18%",
         className: "font-semibold text-slate-900",
         render: (row) => (
           <span className="font-semibold text-slate-900 block truncate" title={row.title}>
@@ -271,7 +271,7 @@ export default function CashManagementPage() {
         key: "party",
         Title: "Party / Reason",
         
-        width: "10%",
+        width: "12%",
         className: "text-slate-600",
         render: (row) => (
           <span className="text-slate-600 block truncate" title={row.party || row.category || "-"}>
@@ -283,15 +283,28 @@ export default function CashManagementPage() {
         key: "cashIn",
         Title: "Cash In (+)",
       
-        width: "10%",
-        render: (row) =>
-          row.flow === "IN" ? (
-            <span className="font-mono font-bold text-emerald-600 whitespace-nowrap">
-              +৳{Number(row.amount || 0).toFixed(2)}
-            </span>
-          ) : (
-            <span className="text-slate-400 font-mono">-</span>
-          ),
+        width: "12%",
+        render: (row) => {
+          if (row.flow !== "IN") {
+            return <span className="text-slate-400 font-mono">-</span>;
+          }
+          const cashVal =
+            row.type === "SALE"
+              ? Number(row.paidAmount ?? row.amount ?? 0)
+              : Number(row.amount || 0);
+          return (
+            <div className="flex flex-col">
+              <span className="font-mono font-bold text-emerald-600 whitespace-nowrap">
+                +৳{cashVal.toFixed(2)}
+              </span>
+              {row.type === "SALE" && Number(row.dueAmount || 0) > 0 && (
+                <span className="text-[10px] font-mono font-semibold text-amber-600 whitespace-nowrap">
+                  ৳{Number(row.dueAmount).toFixed(2)} Due
+                </span>
+              )}
+            </div>
+          );
+        },
       },
       {
         key: "cashOut",
@@ -329,8 +342,30 @@ export default function CashManagementPage() {
           return <span className="text-slate-400 font-mono">-</span>;
         },
       },
+      {
+        key: "actions",
+        Title: "Action",
+        width: "8%",
+        sortable: false,
+        render: (row) =>
+          row.type === "EXPENSE" ? (
+            <button
+              type="button"
+              disabled={isDeletingExpense}
+              onClick={() =>
+                handleDeleteExpense(row.rawId || String(row.id).replace(/^expense-/, ""))
+              }
+              title="Delete expense"
+              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors disabled:opacity-40 cursor-pointer"
+            >
+              <Trash2 size={15} />
+            </button>
+          ) : (
+            <span className="text-slate-300 font-mono text-xs">-</span>
+          ),
+      },
     ],
-    []
+    [isDeletingExpense]
   );
 
   // TanStack Table Heads: Monthly View
@@ -574,6 +609,8 @@ export default function CashManagementPage() {
     [summary]
   );
 
+  const displayNetProfit = summary.netProfit ?? summary.totalNetProfit ?? 0;
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -783,7 +820,9 @@ export default function CashManagementPage() {
               })}
             </h3>
             <p className="text-[11px] text-slate-400 mt-1">
-              POS & Online fulfilled revenue
+              {timeframe === "day" && (summary.shopDueSales || 0) > 0
+                ? `Cash: ৳${Number(summary.shopCashSales || 0).toFixed(2)} • Due: ৳${Number(summary.shopDueSales || 0).toFixed(2)}`
+                : "POS & Online fulfilled revenue"}
             </p>
           </div>
         </div>
@@ -856,12 +895,12 @@ export default function CashManagementPage() {
             </span>
             <div
               className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
-                (summary.netProfit || 0) >= 0
+                displayNetProfit >= 0
                   ? "bg-emerald-50 border-emerald-200/70 text-emerald-700"
                   : "bg-amber-50 border-amber-200/70 text-amber-700"
               }`}
             >
-              {(summary.netProfit || 0) >= 0 ? (
+              {displayNetProfit >= 0 ? (
                 <TrendingUp size={16} />
               ) : (
                 <TrendingDown size={16} />
@@ -871,11 +910,11 @@ export default function CashManagementPage() {
           <div>
             <h3
               className={`text-2xl font-bold font-mono tracking-tight ${
-                (summary.netProfit || 0) >= 0 ? "text-emerald-700" : "text-rose-600"
+                displayNetProfit >= 0 ? "text-emerald-700" : "text-rose-600"
               }`}
             >
               ৳
-              {Number(summary.netProfit || 0).toLocaleString("en-IN", {
+              {Number(displayNetProfit).toLocaleString("en-IN", {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
               })}
@@ -1345,11 +1384,34 @@ export default function CashManagementPage() {
               </span>
             </div>
             <div className="flex justify-between items-center text-xs">
-              <span className="text-slate-500">Today Shop Cash Sales:</span>
+              <span className="text-slate-500">
+                Today Shop Cash Sales
+                {(summary.shopDueSales || 0) > 0 && (
+                  <span className="block text-[10px] text-amber-600">
+                    (Excludes ৳{Number(summary.shopDueSales).toFixed(2)} credit/due)
+                  </span>
+                )}
+              </span>
               <span className="font-mono font-bold text-emerald-600">
-                +৳{Number(summary.shopSales || 0).toFixed(2)}
+                +৳{Number(summary.shopCashSales ?? summary.shopSales ?? 0).toFixed(2)}
               </span>
             </div>
+            {(summary.manualCashIn || 0) > 0 && (
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-500">Manual Cash In:</span>
+                <span className="font-mono font-bold text-emerald-600">
+                  +৳{Number(summary.manualCashIn || 0).toFixed(2)}
+                </span>
+              </div>
+            )}
+            {(summary.manualCashOut || 0) > 0 && (
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-500">Manual Cash Out:</span>
+                <span className="font-mono font-bold text-rose-600">
+                  -৳{Number(summary.manualCashOut || 0).toFixed(2)}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between items-center text-xs">
               <span className="text-slate-500">Today Cash Expenses:</span>
               <span className="font-mono font-bold text-rose-600">

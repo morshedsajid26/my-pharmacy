@@ -11,6 +11,14 @@ export const toDateStr = (d = new Date()) => {
   return `${year}-${month}-${day}`;
 };
 
+const getSaleCashPaid = (sale) => {
+  const total = Number(sale.totalAmount || 0);
+  const paid = Number(sale.paidAmount || 0);
+  const due = Number(sale.dueAmount || 0);
+  if (paid > 0 || due > 0) return Math.max(0, paid);
+  return Math.max(0, total);
+};
+
 /**
  * Get financial cash summary & ledger by timeframe (day, month, year)
  */
@@ -85,6 +93,8 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
     const openingCash = register?.openingBalance || 0;
     const totalSales = daySales.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
     const shopSales = daySales.filter(s => !s.isOnline).reduce((sum, s) => sum + (s.totalAmount || 0), 0);
+    const shopCashSales = daySales.filter(s => !s.isOnline).reduce((sum, s) => sum + getSaleCashPaid(s), 0);
+    const shopDueSales = daySales.filter(s => !s.isOnline).reduce((sum, s) => sum + (s.dueAmount || 0), 0);
     const onlineSales = daySales.filter(s => s.isOnline).reduce((sum, s) => sum + (s.totalAmount || 0), 0);
     const grossProfit = daySales.reduce((sum, s) => sum + (s.profit || 0), 0);
 
@@ -96,8 +106,8 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
 
     const cashExpenses = dayExpenses.filter(e => e.paymentMethod === 'CASH').reduce((sum, e) => sum + e.amount, 0);
 
-    // Expected in drawer = Opening + Shop Sales Cash + Cash In - Cash Out - Cash Expenses
-    const expectedCashInDrawer = Math.max(0, openingCash + shopSales + manualCashIn - manualCashOut - cashExpenses);
+    // Expected in drawer = Opening + Shop Cash Collected + Cash In - Cash Out - Cash Expenses
+    const expectedCashInDrawer = Math.max(0, openingCash + shopCashSales + manualCashIn - manualCashOut - cashExpenses);
     const netProfit = grossProfit - totalExpenses;
 
     // Combined timeline transactions for that day
@@ -108,6 +118,9 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
         title: `Sale #${s.invoiceNo}${s.isOnline ? ' (Online)' : ' (POS)'}`,
         party: s.customer?.name || s.walkingCustomerName || 'Walking Customer',
         amount: s.totalAmount,
+        paidAmount: getSaleCashPaid(s),
+        dueAmount: s.dueAmount || 0,
+        isOnline: Boolean(s.isOnline),
         flow: 'IN',
         date: s.date,
         profit: s.profit,
@@ -123,6 +136,7 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
       })),
       ...dayExpenses.map(e => ({
         id: `expense-${e.id}`,
+        rawId: e.id,
         type: 'EXPENSE',
         title: e.title,
         category: e.category,
@@ -156,6 +170,8 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
         openingCash,
         totalSales,
         shopSales,
+        shopCashSales,
+        shopDueSales,
         onlineSales,
         totalPurchases,
         totalExpenses,
@@ -276,6 +292,8 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
         totalSales,
         totalPurchases,
         totalExpenses,
+        grossProfit: totalGrossProfit,
+        netProfit: totalNetProfit,
         totalGrossProfit,
         totalNetProfit,
       },
@@ -352,6 +370,8 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
       totalSales,
       totalPurchases,
       totalExpenses,
+      grossProfit: totalGrossProfit,
+      netProfit: totalNetProfit,
       totalGrossProfit,
       totalNetProfit,
     },

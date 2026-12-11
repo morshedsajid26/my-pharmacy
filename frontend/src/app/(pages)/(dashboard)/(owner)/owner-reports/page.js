@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
+import Link from "next/link";
 import {
   XAxis,
   YAxis,
@@ -16,14 +17,6 @@ import {
   Cell,
 } from "recharts";
 import {
-  useReactTable,
-  getCoreRowModel,
-  flexRender,
-  getSortedRowModel,
-  getPaginationRowModel,
-  getFilteredRowModel,
-} from "@tanstack/react-table";
-import {
   Download,
   DollarSign,
   Loader2,
@@ -31,32 +24,18 @@ import {
   ShoppingBag,
   Inbox,
   TrendingUp as ProfitIcon,
-  CalendarCheck,
-  ChevronLeft,
-  ChevronRight,
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
-  Search,
-  Truck,
+  Wallet,
+  ArrowRight,
 } from "lucide-react";
-import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import {
   useReports,
   useChartData,
   useTopSelling,
   useTopProfitable,
-  useLedgerYears,
-  useDailyLedger,
 } from "@/hooks/owner/useReports";
 
 const PIE_COLORS = ["#0d9488", "#0284c7", "#10b981", "#f59e0b", "#64748b", "#475569"];
-
-const MONTH_NAMES = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December"
-];
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
@@ -84,6 +63,12 @@ const CustomTooltip = ({ active, payload, label }) => {
           <span className="text-rose-400 font-bold">PURCHASES:</span>
           <span className="font-black">৳{(data.purchase || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
         </div>
+        {(data.expenses || 0) > 0 && (
+          <div className="flex justify-between gap-6">
+            <span className="text-amber-400 font-bold">STORE EXPENSES:</span>
+            <span className="font-black">৳{(data.expenses || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+          </div>
+        )}
         <div className="flex justify-between gap-6 border-t border-slate-800 pt-1">
           <span className="text-emerald-400 font-bold">NET PROFIT:</span>
           <span className="font-black text-emerald-300">৳{(data.profit || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
@@ -96,26 +81,12 @@ const CustomTooltip = ({ active, payload, label }) => {
 
 export default function ReportsPage() {
   const [range, setRange] = useState("month");
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
-
-  // TanStack Table states
-  const [sorting, setSorting] = useState([]);
 
   // Dynamic API / React Query hooks
   const { summary, isLoading: isSummaryLoading } = useReports();
   const { charts, isLoading: isChartsLoading } = useChartData(range);
   const { topSelling, isLoading: isTopSellingLoading } = useTopSelling();
   const { topProfitable, isLoading: isTopProfitableLoading } = useTopProfitable();
-  const { years, isLoading: isYearsLoading } = useLedgerYears();
-  const { ledger, isLoading: isLedgerLoading } = useDailyLedger(selectedYear, selectedMonth);
-
-  // Synchronize dynamic year once loaded
-  useEffect(() => {
-    if (years && years.length > 0 && !years.includes(selectedYear)) {
-      setSelectedYear(years[0]);
-    }
-  }, [years, selectedYear]);
 
   const isLoading = isSummaryLoading || isChartsLoading;
 
@@ -131,96 +102,6 @@ export default function ReportsPage() {
   const categoryTotal = useMemo(() => {
     return categoryData.reduce((acc, curr) => acc + (curr.value || 0), 0);
   }, [categoryData]);
-  // Ledger summation calculations (calculated on the whole dataset to preserve absolute totals)
-  const ledgerTotals = useMemo(() => {
-    if (!ledger || ledger.length === 0) return { sales: 0, shopSales: 0, onlineSales: 0, purchases: 0, profit: 0, transactions: 0 };
-    return ledger.reduce(
-      (acc, day) => {
-        acc.sales += day.sales || 0;
-        acc.shopSales += day.shopSales || 0;
-        acc.onlineSales += day.onlineSales || 0;
-        acc.purchases += day.purchases || 0;
-        acc.profit += day.profit || 0;
-        acc.transactions += day.transactions || 0;
-        return acc;
-      },
-      { sales: 0, shopSales: 0, onlineSales: 0, purchases: 0, profit: 0, transactions: 0 }
-    );
-  }, [ledger]);
-
-  // 1. TanStack Table Column Definitions
-  const columns = useMemo(
-    () => [
-      {
-        accessorKey: "day",
-        header: "Day / Date",
-        cell: (info) => {
-          const day = info.getValue();
-          return `${String(day).padStart(2, "0")} ${MONTH_NAMES[selectedMonth].substring(0, 3)}`;
-        },
-      },
-      {
-        accessorKey: "shopSales",
-        header: "Shop Sales (POS)",
-        cell: (info) => `৳${(info.getValue() || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`,
-      },
-      {
-        accessorKey: "onlineSales",
-        header: "Online Sales",
-        cell: (info) => `৳${(info.getValue() || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`,
-      },
-      {
-        accessorKey: "sales",
-        header: "Total Revenue",
-        cell: (info) => `৳${(info.getValue() || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`,
-      },
-      {
-        accessorKey: "purchases",
-        header: "Procurement Expenses",
-        cell: (info) => `৳${(info.getValue() || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`,
-      },
-      {
-        accessorKey: "profit",
-        header: "Net Profit",
-        cell: (info) => {
-          const val = info.getValue() || 0;
-          return (
-            <span className={val > 0 ? "text-emerald-600 font-bold" : val < 0 ? "text-rose-600 font-bold" : "text-slate-400"}>
-              ৳{val.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-            </span>
-          );
-        },
-      },
-      {
-        accessorKey: "transactions",
-        header: "Transactions Count",
-        cell: (info) => info.getValue() || 0,
-      },
-    ],
-    [selectedMonth]
-  );
-
-  // Stable fallback to prevent TanStack Table infinite loop on refetch
-  const fallbackData = useMemo(() => [], []);
-
-  // 2. Instantiate TanStack Table
-  const table = useReactTable({
-    data: ledger || fallbackData,
-    columns,
-    state: {
-      sorting,
-    },
-    onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    initialState: {
-      pagination: {
-        pageSize: 10,
-      },
-    },
-  });
 
   if (isLoading) {
     return (
@@ -236,11 +117,13 @@ export default function ReportsPage() {
   const stats = summary || {
     monthlySales: 0,
     yearlySales: 0,
+    monthlyTransactions: 0,
     totalTransactions: 0,
     totalStockValue: 0,
   };
 
-  const avgOrderValue = stats.totalTransactions > 0 ? (stats.monthlySales / stats.totalTransactions) : 0;
+  const txCountForAvg = stats.monthlyTransactions ?? stats.totalTransactions ?? 0;
+  const avgOrderValue = txCountForAvg > 0 ? (stats.monthlySales / txCountForAvg) : 0;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-12">
@@ -393,8 +276,8 @@ export default function ReportsPage() {
           </div>
           <div className="border-t border-slate-100 pt-3 flex justify-between gap-2 text-xs text-slate-500">
             <div>
-              <span className="text-slate-400 block text-[11px]">Invoices</span>
-              <span className="text-slate-800 font-mono font-semibold">{stats.totalTransactions?.toLocaleString()} tx</span>
+              <span className="text-slate-400 block text-[11px]">Monthly Invoices</span>
+              <span className="text-slate-800 font-mono font-semibold">{txCountForAvg.toLocaleString()} tx</span>
             </div>
             <div className="text-right">
               <span className="text-slate-400 block text-[11px]">Delivery Fees</span>
@@ -613,200 +496,29 @@ export default function ReportsPage() {
         </div>
       </div>
 
-      {/* Historical Daily Financial Ledger Section */}
-      <Card
-        className="shadow-sm shadow-slate-100/50 overflow-hidden border border-slate-100"
-        title="Detailed Daily Financial Ledger"
-        subtitle="Audited ledger logs of sales, expenses, and profits day-by-day."
-      >
-        <div className="space-y-6">
-          {/* Controls */}
-          <div className="flex flex-col sm:flex-row items-center gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <span className="text-xs font-bold text-slate-500 whitespace-nowrap">Select Year:</span>
-              <select
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(Number(e.target.value))}
-                className="w-full sm:w-32 px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 font-bold outline-none focus:border-medical-blue-500 transition-colors shadow-sm"
-              >
-                {years.map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <span className="text-xs font-bold text-slate-500 whitespace-nowrap">Select Month:</span>
-              <select
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(Number(e.target.value))}
-                className="w-full sm:w-40 px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 font-bold outline-none focus:border-medical-blue-500 transition-colors shadow-sm"
-              >
-                {MONTH_NAMES.map((name, idx) => (
-                  <option key={name} value={idx}>{name}</option>
-                ))}
-              </select>
-            </div>
-            
-            <div className="hidden sm:block text-slate-400 text-xs font-semibold ml-auto flex items-center gap-1">
-              <CalendarCheck size={14} />
-              <span>Auditing logs for {MONTH_NAMES[selectedMonth]}, {selectedYear}</span>
-            </div>
+      {/* Cash Management & Financial Ledger Navigation Banner */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm shadow-slate-100/50">
+        <div className="flex items-start gap-4">
+          <div className="w-11 h-11 rounded-xl bg-teal-50 border border-teal-200/70 flex items-center justify-center text-teal-700 shrink-0">
+            <Wallet size={22} />
           </div>
-
-          {/* TanStack Data Table implementation */}
-          <div className="space-y-4">
-            {/* Daily Table element */}
-            <div className="border border-slate-100 rounded-xl overflow-x-auto bg-white">
-              <table className="w-full text-xs text-left min-w-[700px] border-collapse">
-                <thead className="bg-slate-50 text-[10px] uppercase font-bold text-slate-500 border-b border-slate-100 select-none">
-                  {table.getHeaderGroups().map((headerGroup) => (
-                    <tr key={headerGroup.id}>
-                      {headerGroup.headers.map((header) => (
-                        <th
-                          key={header.id}
-                          className="px-5 py-3.5"
-                          style={{ width: header.getSize() }}
-                        >
-                          <div
-                            className={`flex items-center gap-1.5 cursor-pointer hover:text-medical-blue-600 transition-colors ${
-                              header.id !== "day" ? "justify-end text-right" : "justify-start text-left"
-                            }`}
-                            onClick={header.column.getToggleSortingHandler()}
-                          >
-                            {flexRender(
-                              header.column.columnDef.header,
-                              header.getContext()
-                            )}
-                            {header.column.getCanSort() && (
-                              <span className="text-slate-400 shrink-0">
-                                {{
-                                  asc: <ArrowUp size={12} className="text-medical-blue-600" />,
-                                  desc: <ArrowDown size={12} className="text-medical-blue-600" />,
-                                }[header.column.getIsSorted()] ?? <ArrowUpDown size={12} />}
-                              </span>
-                            )}
-                          </div>
-                        </th>
-                      ))}
-                    </tr>
-                  ))}
-                </thead>
-                <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                  {isLedgerLoading ? (
-                    <tr>
-                      <td colSpan={7} className="px-5 py-12 text-center text-slate-400">
-                        <Loader2 className="animate-spin text-medical-blue-600 inline-block w-6 h-6 mr-2" />
-                        Auditing daily journals...
-                      </td>
-                    </tr>
-                  ) : table.getRowModel().rows.length > 0 ? (
-                    <>
-                      {table.getRowModel().rows.map((row) => {
-                        const dayVal = row.original.day;
-                        const isFuture = selectedYear === new Date().getFullYear() && selectedMonth === new Date().getMonth() && dayVal > new Date().getDate();
-                        
-                        return (
-                           <tr
-                            key={row.id}
-                            className={`hover:bg-slate-50/50 transition-colors ${
-                              isFuture ? "opacity-35 bg-slate-50/10 cursor-not-allowed" : ""
-                            }`}
-                          >
-                            {row.getVisibleCells().map((cell) => (
-                              <td
-                                key={cell.id}
-                                className={`px-5 py-3 ${
-                                  cell.column.id === "day"
-                                    ? "font-bold text-slate-800 text-left"
-                                    : cell.column.id === "transactions"
-                                    ? "text-center font-bold font-mono text-slate-500"
-                                    : "text-right font-mono font-bold text-slate-900"
-                                }`}
-                              >
-                                {flexRender(
-                                  cell.column.columnDef.cell,
-                                  cell.getContext()
-                                )}
-                              </td>
-                            ))}
-                          </tr>
-                        );
-                      })}
-                      
-                      {/* Grand Ledger Totals Row */}
-                      <tr className="bg-slate-950 text-white font-extrabold border-t-2 border-slate-950">
-                        <td className="px-5 py-4 font-black uppercase tracking-wider text-left">Ledger Totals</td>
-                        <td className="px-5 py-4 text-right font-mono text-xs text-sky-300">
-                          ৳{ledgerTotals.shopSales?.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="px-5 py-4 text-right font-mono text-xs text-amber-300">
-                          ৳{ledgerTotals.onlineSales?.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="px-5 py-4 text-right font-mono text-sm tracking-tight text-sky-400">
-                          ৳{ledgerTotals.sales?.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="px-5 py-4 text-right font-mono text-sm tracking-tight text-rose-300">
-                          ৳{ledgerTotals.purchases?.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="px-5 py-4 text-right font-mono text-sm tracking-tight text-emerald-400">
-                          ৳{ledgerTotals.profit?.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="px-5 py-4 text-center font-mono text-slate-300">{ledgerTotals.transactions} tx</td>
-                      </tr>
-                    </>
-                  ) : (
-                    <tr>
-                      <td colSpan={7} className="px-5 py-12 text-center text-slate-400 italic">
-                        No accounting logs found matching search filter.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Pagination controls footer */}
-            {table.getPageCount() > 1 && (
-              <div className="flex items-center justify-between px-6 py-4 bg-slate-50 border border-slate-100 rounded-xl shadow-sm">
-                <div className="text-xs text-slate-500 font-bold">
-                  Page <span className="text-slate-950 font-black">{table.getState().pagination.pageIndex + 1}</span> of{" "}
-                  <span className="text-slate-950 font-black">{table.getPageCount()}</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:bg-medical-blue-50 hover:text-medical-blue-600 hover:border-medical-blue-200 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                    onClick={() => table.previousPage()}
-                    disabled={!table.getCanPreviousPage()}
-                  >
-                    <ChevronLeft size={16} />
-                  </button>
-                  {table.getPageOptions().map((pageIdx) => (
-                    <button
-                      key={pageIdx}
-                      className={`w-7 h-7 rounded-lg text-xs font-black transition-all ${
-                        table.getState().pagination.pageIndex === pageIdx
-                          ? "bg-medical-blue-600 text-white shadow-md shadow-medical-blue-600/20"
-                          : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
-                      }`}
-                      onClick={() => table.setPageIndex(pageIdx)}
-                    >
-                      {pageIdx + 1}
-                    </button>
-                  ))}
-                  <button
-                    className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:bg-medical-blue-50 hover:text-medical-blue-600 hover:border-medical-blue-200 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                    onClick={() => table.nextPage()}
-                    disabled={!table.getCanNextPage()}
-                  >
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
-              </div>
-            )}
+          <div>
+            <h3 className="text-base font-bold text-slate-900 tracking-tight">
+              Daily Cash Drawer &amp; Monthly / Yearly Financial Ledgers
+            </h3>
+            <p className="text-xs text-slate-500 mt-1 max-w-2xl">
+              To avoid duplicate tables, day-by-day sales, purchases, store expenses, real net profit, and drawer reconciliation are managed in one unified place under Cash Management.
+            </p>
           </div>
         </div>
-      </Card>
+        <Link
+          href="/owner-cash-management"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold transition-colors shrink-0"
+        >
+          <span>Open Cash Management</span>
+          <ArrowRight size={15} />
+        </Link>
+      </div>
     </div>
   );
 }
