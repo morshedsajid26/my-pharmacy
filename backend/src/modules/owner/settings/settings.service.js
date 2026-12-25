@@ -1,10 +1,23 @@
 import prisma from '../../../config/db.js';
 
+const formatSettingsWithTiers = (setting) => {
+  if (!setting) return null;
+  const discountTiers = (setting.discountTiers || [])
+    .map((t) => ({
+      ...t,
+      threshold: Number(t.threshold || 0),
+      percent: Number(t.percent || 0),
+    }))
+    .sort((a, b) => a.threshold - b.threshold);
+  return { ...setting, discountTiers };
+};
+
 export const getOwnerSettingsService = async () => {
-  return await prisma.storefrontSetting.findUnique({
+  const setting = await prisma.storefrontSetting.findUnique({
     where: { id: 'settings' },
-    include: { discountTiers: true },
+    include: { discountTiers: { orderBy: { threshold: 'asc' } } },
   });
+  return formatSettingsWithTiers(setting);
 };
 
 export const updateOwnerSettingsService = async ({
@@ -36,6 +49,37 @@ export const updateOwnerSettingsService = async ({
     updateData.storeLng = storeLng !== null && storeLng !== '' ? parseFloat(storeLng) : null;
   }
 
+  let validatedTiers = null;
+  if (discountTiers !== undefined) {
+    if (!Array.isArray(discountTiers)) {
+      throw new Error('Discount tiers must be an array');
+    }
+    const tierByThreshold = new Map();
+    for (const t of discountTiers) {
+      const threshold = parseFloat(t?.threshold);
+      const percent = parseFloat(t?.percent);
+      if (
+        !Number.isFinite(threshold) ||
+        threshold <= 0 ||
+        !Number.isFinite(percent) ||
+        percent <= 0
+      ) {
+        throw new Error('Each discount tier must have a minimum order and discount percent greater than 0');
+      }
+      if (percent > 100) {
+        throw new Error(`Discount percent (${percent}%) cannot exceed 100%`);
+      }
+      tierByThreshold.set(threshold, percent);
+    }
+    validatedTiers = Array.from(tierByThreshold.entries())
+      .map(([threshold, percent]) => ({
+        settingId: 'settings',
+        threshold,
+        percent,
+      }))
+      .sort((a, b) => a.threshold - b.threshold);
+  }
+
   await prisma.storefrontSetting.upsert({
     where: { id: 'settings' },
     update: updateData,
@@ -50,22 +94,19 @@ export const updateOwnerSettingsService = async ({
     },
   });
 
-  if (discountTiers !== undefined) {
+  if (validatedTiers !== null) {
     await prisma.discountTier.deleteMany({ where: { settingId: 'settings' } });
 
-    if (Array.isArray(discountTiers) && discountTiers.length > 0) {
+    if (validatedTiers.length > 0) {
       await prisma.discountTier.createMany({
-        data: discountTiers.map((t) => ({
-          settingId: 'settings',
-          threshold: parseFloat(t.threshold),
-          percent: parseFloat(t.percent),
-        })),
+        data: validatedTiers,
       });
     }
   }
 
-  return await prisma.storefrontSetting.findUnique({
+  const updated = await prisma.storefrontSetting.findUnique({
     where: { id: 'settings' },
-    include: { discountTiers: true },
+    include: { discountTiers: { orderBy: { threshold: 'asc' } } },
   });
+  return formatSettingsWithTiers(updated);
 };

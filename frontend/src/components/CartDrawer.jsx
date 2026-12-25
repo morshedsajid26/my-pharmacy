@@ -45,11 +45,14 @@ export default function CartDrawer() {
     getDeliveryDetails,
     ensureRoadDistance,
     getCartDeliveryCharge,
+    getOrderDiscountDetails,
     getCartDiscount,
     getCartGrandTotal,
     saveCart,
     settings,
   } = useCart();
+
+  const orderDiscountInfo = getOrderDiscountDetails();
 
   const [selectedAddressIndex, setSelectedAddressIndex] = useState(0);
 
@@ -700,20 +703,25 @@ export default function CartDrawer() {
                   </p>
                 )}
 
-                {getCartDiscount() > 0 && (
+                {orderDiscountInfo.amount > 0 && (
                   <div className="flex items-center justify-between text-sm">
-                    <span className="font-bold text-slate-500 flex items-center gap-1">
-                      <span>Discount:</span>
-                      {settings.discountTiers && (
-                        <span className="text-[9px] font-black bg-emerald-500 text-white px-1.5 py-0.5 rounded uppercase tracking-wider">
-                          APPLIED
-                        </span>
-                      )}
+                    <span className="font-bold text-slate-600 flex items-center gap-1.5 flex-wrap">
+                      <span>Order Discount ({orderDiscountInfo.percent}%):</span>
+                      <span className="text-[9px] font-black bg-emerald-500 text-white px-1.5 py-0.5 rounded uppercase tracking-wider">
+                        APPLIED
+                      </span>
                     </span>
                     <span className="font-bold text-emerald-600 font-mono">
-                      -৳{getCartDiscount().toFixed(2)}
+                      -৳{orderDiscountInfo.amount.toFixed(2)}
                     </span>
                   </div>
+                )}
+
+                {orderDiscountInfo.nextTier && (
+                  <p className="text-[10px] text-emerald-700 font-semibold leading-none">
+                    🎁 Add ৳{orderDiscountInfo.remainingForNext.toFixed(2)} more to unlock{" "}
+                    {orderDiscountInfo.nextTier.percent}% overall order discount!
+                  </p>
                 )}
               </div>
 

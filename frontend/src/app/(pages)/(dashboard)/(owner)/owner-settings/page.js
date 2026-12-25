@@ -6,7 +6,7 @@ import { useOwnerProfile, useOwnerSettings } from "@/hooks/owner/useSettings";
 import InputField from "@/components/InputField";
 import { Button } from "@/components/Button";
 import Password from "@/components/Password";
-import { Camera, Save, Loader2, Shield, Trash2, Edit2, X, Settings, Truck, ShoppingBag, Globe, MapPin, Crosshair, ExternalLink } from "lucide-react";
+import { Camera, Save, Loader2, Shield, Trash2, Edit2, X, Settings, Truck, ShoppingBag, Globe, MapPin, Crosshair, ExternalLink, Plus, Tag } from "lucide-react";
 import toast from "react-hot-toast";
 import { getCurrentDevicePosition, reverseGeocode } from "@/lib/locationUtils";
 
@@ -54,6 +54,7 @@ export default function SettingsPage() {
   const [minOrder, setMinOrder] = useState(500);
   const [delCharge, setDelCharge] = useState(20);
   const [delChargePerKm, setDelChargePerKm] = useState(5);
+  const [discountTiers, setDiscountTiers] = useState([]);
   
   // Track original values to reset on Cancel
   const [originalData, setOriginalData] = useState(null);
@@ -91,6 +92,13 @@ export default function SettingsPage() {
       setMinOrder(storeSettings.minOrderForFreeDelivery ?? 500);
       setDelCharge(storeSettings.deliveryCharge ?? 20);
       setDelChargePerKm(storeSettings.deliveryChargePerKm ?? 5);
+      const normalizedTiers = (storeSettings.discountTiers || [])
+        .map((t) => ({
+          threshold: String(t.threshold ?? ""),
+          percent: String(t.percent ?? ""),
+        }))
+        .sort((a, b) => Number(a.threshold) - Number(b.threshold));
+      setDiscountTiers(normalizedTiers);
     }
     if (storeSettings && !isEditing) {
       setStoreAddress(storeSettings.storeAddress || "");
@@ -306,6 +314,20 @@ export default function SettingsPage() {
     }
   };
 
+  const handleAddDiscountTier = () => {
+    setDiscountTiers((prev) => [...prev, { threshold: "", percent: "" }]);
+  };
+
+  const handleUpdateDiscountTier = (index, field, value) => {
+    setDiscountTiers((prev) =>
+      prev.map((tier, idx) => (idx === index ? { ...tier, [field]: value } : tier))
+    );
+  };
+
+  const handleRemoveDiscountTier = (index) => {
+    setDiscountTiers((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
   // Handle Storefront Form Submission
   const handleStorefrontSubmit = async (e) => {
     e.preventDefault();
@@ -316,13 +338,38 @@ export default function SettingsPage() {
       return;
     }
 
+    const seenThresholds = new Set();
+    const cleanedTiers = [];
+    for (const tier of discountTiers) {
+      const threshold = parseFloat(tier.threshold);
+      const percent = parseFloat(tier.percent);
+      if (!Number.isFinite(threshold) || threshold <= 0 || !Number.isFinite(percent) || percent <= 0) {
+        toast.error("Each discount tier needs a minimum order and discount percent greater than 0.");
+        return;
+      }
+      if (percent > 100) {
+        toast.error(`Discount percent (${percent}%) cannot exceed 100%.`);
+        return;
+      }
+      if (seenThresholds.has(threshold)) {
+        toast.error(`Duplicate minimum order threshold found: ৳${threshold}.`);
+        return;
+      }
+      seenThresholds.add(threshold);
+      cleanedTiers.push({
+        threshold,
+        percent,
+      });
+    }
+    cleanedTiers.sort((a, b) => a.threshold - b.threshold);
+
     setIsSavingStorefront(true);
     try {
       const payload = {
         minOrderForFreeDelivery: parseFloat(minOrder),
         deliveryCharge: parseFloat(delCharge),
         deliveryChargePerKm: parseFloat(delChargePerKm),
-        discountTiers: [],
+        discountTiers: cleanedTiers,
       };
 
       await updateSettings(payload);
@@ -737,7 +784,7 @@ export default function SettingsPage() {
           </div>
 
           <form onSubmit={handleStorefrontSubmit} className="space-y-8">
-            <div className="max-w-2xl">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
               {/* Delivery and Logistics Settings */}
               <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 md:p-8 space-y-6">
                 <div className="flex items-center gap-3 border-b border-slate-50 pb-4">
@@ -824,6 +871,125 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </div>
+
+              {/* Overall Order Discount Tiers (%) */}
+              <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 md:p-8 space-y-6">
+                <div className="flex items-start justify-between gap-3 border-b border-slate-50 pb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-medical-blue-50 flex items-center justify-center text-medical-blue-600 shrink-0">
+                      <Tag size={20} />
+                    </div>
+                    <div>
+                      <h3 className="font-extrabold text-slate-900 text-sm">Overall Order Discount Tiers (%)</h3>
+                      <p className="text-[10px] text-slate-400 font-semibold">
+                        Applied automatically on top of per-product discounts based on cart subtotal.
+                      </p>
+                    </div>
+                  </div>
+
+                  {isEditingStorefront && (
+                    <button
+                      type="button"
+                      onClick={handleAddDiscountTier}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-medical-blue-600 hover:bg-medical-blue-700 text-white text-[11px] font-bold shadow-sm transition-colors shrink-0 cursor-pointer"
+                    >
+                      <Plus size={13} />
+                      <span>Add Tier</span>
+                    </button>
+                  )}
+                </div>
+
+                {isEditingStorefront ? (
+                  <div className="space-y-3">
+                    {discountTiers.length === 0 ? (
+                      <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500">
+                        No order discount tiers added. Click <strong>Add Tier</strong> to create rules like Order ৳500+ → 5% OFF.
+                      </div>
+                    ) : (
+                      discountTiers.map((tier, index) => (
+                        <div
+                          key={index}
+                          className="grid grid-cols-12 gap-2.5 items-end p-3 rounded-xl bg-slate-50 border border-slate-200/70"
+                        >
+                          <div className="col-span-5 space-y-1">
+                            <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">
+                              Min Order (৳)
+                            </label>
+                            <div className="relative">
+                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs select-none">৳</span>
+                              <input
+                                type="number"
+                                min="1"
+                                step="any"
+                                required
+                                value={tier.threshold}
+                                onChange={(e) => handleUpdateDiscountTier(index, "threshold", e.target.value)}
+                                className="w-full h-10 pl-7 pr-2 text-xs font-bold border border-slate-200 bg-white rounded-lg outline-none focus:border-medical-blue-500 focus:ring-1 focus:ring-medical-blue-500 font-mono"
+                                placeholder="500"
+                              />
+                            </div>
+                          </div>
+                          <div className="col-span-5 space-y-1">
+                            <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">
+                              Discount (%)
+                            </label>
+                            <div className="relative">
+                              <input
+                                type="number"
+                                min="0.01"
+                                max="100"
+                                step="any"
+                                required
+                                value={tier.percent}
+                                onChange={(e) => handleUpdateDiscountTier(index, "percent", e.target.value)}
+                                className="w-full h-10 pl-3 pr-7 text-xs font-bold border border-slate-200 bg-white rounded-lg outline-none focus:border-medical-blue-500 focus:ring-1 focus:ring-medical-blue-500 font-mono"
+                                placeholder="5"
+                              />
+                              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs select-none">%</span>
+                            </div>
+                          </div>
+                          <div className="col-span-2 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveDiscountTier(index)}
+                              className="h-10 w-10 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/70 flex items-center justify-center transition-colors cursor-pointer"
+                              title="Remove tier"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                    <p className="text-[10px] text-slate-400 font-medium">
+                      Tip: Only the highest matching tier is applied per order. Per-product online discounts remain active on every medicine.
+                    </p>
+                  </div>
+                ) : discountTiers.length === 0 ? (
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-500 font-medium">
+                    No overall order discount tiers set yet. Click <strong>Configure Rates</strong> to add rules (e.g., Order ৳500+ → 5% OFF).
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {discountTiers.map((tier, index) => (
+                      <div
+                        key={index}
+                        className="flex items-center justify-between px-4 py-3 rounded-xl bg-medical-blue-50/70 border border-medical-blue-200/80"
+                      >
+                        <span className="text-xs font-bold text-slate-800">
+                          Order <span className="font-mono font-black">৳{Number(tier.threshold || 0).toFixed(0)}+</span>
+                        </span>
+                        <span className="text-xs font-black text-medical-blue-700 bg-white px-2.5 py-1 rounded-lg border border-medical-blue-200 font-mono">
+                          {Number(Number(tier.percent || 0).toFixed(2))}% OFF
+                        </span>
+                      </div>
+                    ))}
+                    <p className="text-[10px] text-slate-400 font-medium pt-1">
+                      Highest matching tier applies automatically in cart &amp; checkout on top of per-product discounts.
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Save Buttons for Storefront settings */}
@@ -833,6 +999,19 @@ export default function SettingsPage() {
                   type="button"
                   variant="outline"
                   onClick={() => {
+                    if (storeSettings) {
+                      setMinOrder(storeSettings.minOrderForFreeDelivery ?? 500);
+                      setDelCharge(storeSettings.deliveryCharge ?? 20);
+                      setDelChargePerKm(storeSettings.deliveryChargePerKm ?? 5);
+                      setDiscountTiers(
+                        (storeSettings.discountTiers || [])
+                          .map((t) => ({
+                            threshold: String(t.threshold ?? ""),
+                            percent: String(t.percent ?? ""),
+                          }))
+                          .sort((a, b) => Number(a.threshold) - Number(b.threshold))
+                      );
+                    }
                     setIsEditingStorefront(false);
                     toast.success("Settings changes cancelled");
                   }}

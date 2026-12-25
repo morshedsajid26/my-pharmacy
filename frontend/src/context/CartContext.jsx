@@ -282,9 +282,54 @@ export function CartProvider({ children }) {
     return getDeliveryDetails(selectedAddress).charge;
   };
 
-  // Storefront tier discount disabled in favor of per-product online discounts
+  // Overall order-threshold percentage discount (applied on subtotal after per-product discounts)
+  const getOrderDiscountDetails = () => {
+    const subtotal = getCartTotal();
+    const tiers = (settings?.discountTiers || [])
+      .map((t) => ({
+        threshold: Number(t.threshold) || 0,
+        percent: Number(t.percent) || 0,
+      }))
+      .filter((t) => t.threshold > 0 && t.percent > 0)
+      .sort((a, b) => a.threshold - b.threshold);
+
+    if (subtotal <= 0 || tiers.length === 0) {
+      const nextTier = tiers[0] || null;
+      return {
+        amount: 0,
+        percent: 0,
+        appliedTier: null,
+        nextTier,
+        remainingForNext: nextTier ? Math.max(0, Number((nextTier.threshold - subtotal).toFixed(2))) : 0,
+      };
+    }
+
+    let appliedTier = null;
+    let nextTier = null;
+    for (const tier of tiers) {
+      if (subtotal >= tier.threshold) {
+        appliedTier = tier;
+      } else if (!nextTier) {
+        nextTier = tier;
+      }
+    }
+
+    const appliedPercent = appliedTier ? Math.min(100, appliedTier.percent) : 0;
+    const amount = appliedTier
+      ? Number(Math.min(subtotal, (subtotal * appliedPercent) / 100).toFixed(2))
+      : 0;
+
+    return {
+      amount,
+      percent: appliedPercent,
+      appliedTier,
+      nextTier,
+      remainingForNext: nextTier ? Math.max(0, Number((nextTier.threshold - subtotal).toFixed(2))) : 0,
+    };
+  };
+
   const getCartDiscount = () => {
-    return 0;
+    return getOrderDiscountDetails().amount;
   };
 
   const getCartGrandTotal = (selectedAddress = null) => {
@@ -313,6 +358,7 @@ export function CartProvider({ children }) {
         getDeliveryDetails,
         ensureRoadDistance,
         getCartDeliveryCharge,
+        getOrderDiscountDetails,
         getCartDiscount,
         getCartGrandTotal,
       }}

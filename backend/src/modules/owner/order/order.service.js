@@ -97,13 +97,15 @@ const recordDeliveredSale = async (tx, order, currentUser = null) => {
     order.assignedStaffId ||
     (String(currentUser?.role || '').toLowerCase() === 'staff' ? currentUser.id : null);
 
+  const finalProfit = Number((totalProfit - Number(order.discount || 0)).toFixed(2));
+
   await tx.sale.create({
     data: {
       invoiceNo,
       totalAmount: order.totalAmount,
       paidAmount: order.totalAmount,
       dueAmount: 0,
-      profit: totalProfit,
+      profit: finalProfit,
       itemsCount: order.items.length,
       customerId: dbCustomer.id,
       isOnline: true,

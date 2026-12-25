@@ -517,9 +517,35 @@ export default function CustomerOrdersPage() {
                       </span>
                     </div>
 
+                    <div className="space-y-1.5 pt-2 border-t border-slate-100 mt-2">
+                      <div className="flex items-center justify-between text-slate-500">
+                        <span>Subtotal:</span>
+                        <span className="font-mono font-bold text-slate-700">৳{Number(viewingOrder.subtotal || 0).toFixed(2)}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-slate-500">
+                        <span>Delivery Charge:</span>
+                        <span className="font-mono font-bold text-slate-700">
+                          {Number(viewingOrder.deliveryCharge || 0) === 0
+                            ? "FREE"
+                            : `৳${Number(viewingOrder.deliveryCharge).toFixed(2)}`}
+                        </span>
+                      </div>
+                      {Number(viewingOrder.discount || 0) > 0 && (
+                        <div className="flex items-center justify-between text-emerald-600 font-bold">
+                          <span>
+                            Order Discount
+                            {Number(viewingOrder.subtotal || 0) > 0
+                              ? ` (${Number(((Number(viewingOrder.discount) / Number(viewingOrder.subtotal)) * 100).toFixed(2))}%)`
+                              : ""}:
+                          </span>
+                          <span className="font-mono">-৳{Number(viewingOrder.discount).toFixed(2)}</span>
+                        </div>
+                      )}
+                    </div>
+
                     <div className="flex items-center justify-between pt-2 border-t border-slate-100 mt-2">
                       <span className="font-bold text-slate-500">Total Invoice Amount:</span>
-                      <span className="font-black text-slate-900 text-lg">৳{viewingOrder.totalAmount}</span>
+                      <span className="font-black text-slate-900 text-lg">৳{Number(viewingOrder.totalAmount || 0).toFixed(2)}</span>
                     </div>
                   </div>
 

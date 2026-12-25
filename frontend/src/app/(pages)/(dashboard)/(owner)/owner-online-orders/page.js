@@ -789,6 +789,19 @@ export default function OnlineOrdersPage() {
                       : `৳${Number(selectedOrder.deliveryCharge).toFixed(2)}`}
                   </span>
                 </div>
+                {Number(selectedOrder.discount || 0) > 0 && (
+                  <div className="flex justify-between text-emerald-600 font-bold">
+                    <span>
+                      Overall Order Discount
+                      {Number(selectedOrder.subtotal || 0) > 0
+                        ? ` (${Number(((Number(selectedOrder.discount) / Number(selectedOrder.subtotal)) * 100).toFixed(2))}%)`
+                        : ""}
+                    </span>
+                    <span className="font-mono">
+                      -৳{Number(selectedOrder.discount).toFixed(2)}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between text-sm font-black text-slate-900 pt-2 border-t border-slate-200">
                   <span>Grand Total</span>
                   <span className="font-mono">

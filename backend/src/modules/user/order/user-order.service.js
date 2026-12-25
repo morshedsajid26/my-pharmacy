@@ -86,10 +86,21 @@ export const createOnlineOrderService = async (
         deliveryCharge = Number(settings.deliveryCharge ?? 20);
       }
     }
-    // Storefront tier discount disabled in favor of per-product online discounts
-    const discount = 0;
+    // Overall order-threshold percentage discount (applied on subtotal after per-product discounts)
+    const validTiers = (settings.discountTiers || [])
+      .map((t) => ({
+        threshold: Number(t.threshold) || 0,
+        percent: Number(t.percent) || 0,
+      }))
+      .filter((t) => t.threshold > 0 && t.percent > 0)
+      .sort((a, b) => b.threshold - a.threshold);
 
-    const totalAmount = subtotal + deliveryCharge - discount;
+    const matchedTier = validTiers.find((t) => subtotal >= t.threshold);
+    const discount = matchedTier
+      ? Number(Math.min(subtotal, (subtotal * Math.min(100, matchedTier.percent)) / 100).toFixed(2))
+      : 0;
+
+    const totalAmount = Number(Math.max(0, subtotal + deliveryCharge - discount).toFixed(2));
 
     const order = await tx.onlineOrder.create({
       data: {
