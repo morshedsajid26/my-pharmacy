@@ -21,6 +21,7 @@ import {
   PackageCheck,
   Settings,
   User,
+  CalendarClock,
 } from "lucide-react";
 import { cn } from "../utils/cn";
 import { useUI } from "../context/UIContext";
@@ -40,6 +41,7 @@ const ownerMenuItems = [
   { icon: CreditCard, label: "Due Management", path: "/owner-dues" },
   { icon: Wallet, label: "Cash Management", path: "/owner-cash-management" },
   { icon: AlertTriangle, label: "Low Stock", path: "/owner-low-stock" },
+  { icon: CalendarClock, label: "Expiry & Batches", path: "/owner-expiry" },
   { icon: BarChart3, label: "Reports", path: "/owner-reports" },
 ];
 

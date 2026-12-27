@@ -1,43 +1,91 @@
 import prisma from '../../../config/db.js';
 import { getBdDayRange } from '../../../utils/timezone.js';
+import {
+  computeStockStatus,
+  isBatchExpired,
+  sortBatchesFefo,
+  syncMedicineFromBatches,
+} from '../../../utils/batchHelper.js';
 
 const deductOrderStock = async (tx, order) => {
+  const startOfToday = getBdDayRange().start;
   for (const item of order.items) {
     const medicine = await tx.medicine.findUnique({
       where: { id: item.medicineId },
+      include: { batches: true },
     });
 
     if (!medicine) throw new Error('Medicine not found in inventory');
-    if (medicine.stock < item.quantity) {
-      throw new Error(`Insufficient stock for ${medicine.name}. Only ${medicine.stock} left in stock.`);
-    }
 
-    const newStock = medicine.stock - item.quantity;
-    await tx.medicine.update({
-      where: { id: item.medicineId },
-      data: {
-        stock: newStock,
-        status: newStock === 0 ? 'Out of Stock' : newStock <= 10 ? 'Low' : 'In Stock',
-      },
-    });
+    const hasBatches = (medicine.batches || []).length > 0;
+    if (hasBatches) {
+      const sellableBatches = sortBatchesFefo(
+        medicine.batches.filter(
+          (b) => (b.quantity || 0) > 0 && !isBatchExpired(b.expiryDate, startOfToday)
+        )
+      );
+      const totalAvailable = sellableBatches.reduce((sum, b) => sum + (b.quantity || 0), 0);
+      if (totalAvailable < item.quantity) {
+        throw new Error(`Insufficient sellable stock for ${medicine.name}. Only ${totalAvailable} left in stock.`);
+      }
+
+      let remaining = item.quantity;
+      for (const batch of sellableBatches) {
+        if (remaining <= 0) break;
+        const take = Math.min(remaining, batch.quantity);
+        await tx.medicineBatch.update({
+          where: { id: batch.id },
+          data: { quantity: batch.quantity - take },
+        });
+        remaining -= take;
+      }
+
+      await syncMedicineFromBatches(tx, item.medicineId);
+    } else {
+      if (medicine.stock < item.quantity) {
+        throw new Error(`Insufficient stock for ${medicine.name}. Only ${medicine.stock} left in stock.`);
+      }
+
+      const newStock = medicine.stock - item.quantity;
+      await tx.medicine.update({
+        where: { id: item.medicineId },
+        data: {
+          stock: newStock,
+          status: computeStockStatus(newStock),
+        },
+      });
+    }
   }
 };
 
 const restoreOrderStock = async (tx, order) => {
+  const startOfToday = getBdDayRange().start;
   for (const item of order.items) {
     const medicine = await tx.medicine.findUnique({
       where: { id: item.medicineId },
+      include: { batches: { orderBy: { createdAt: 'desc' } } },
     });
     if (!medicine) continue;
 
-    const newStock = medicine.stock + item.quantity;
-    await tx.medicine.update({
-      where: { id: item.medicineId },
-      data: {
-        stock: newStock,
-        status: newStock === 0 ? 'Out of Stock' : newStock <= 10 ? 'Low' : 'In Stock',
-      },
-    });
+    if ((medicine.batches || []).length > 0) {
+      const targetBatch =
+        medicine.batches.find((b) => !isBatchExpired(b.expiryDate, startOfToday)) ||
+        medicine.batches[0];
+      await tx.medicineBatch.update({
+        where: { id: targetBatch.id },
+        data: { quantity: (targetBatch.quantity || 0) + item.quantity },
+      });
+      await syncMedicineFromBatches(tx, item.medicineId);
+    } else {
+      const newStock = medicine.stock + item.quantity;
+      await tx.medicine.update({
+        where: { id: item.medicineId },
+        data: {
+          stock: newStock,
+          status: computeStockStatus(newStock),
+        },
+      });
+    }
   }
 };
 

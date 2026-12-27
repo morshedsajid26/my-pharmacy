@@ -102,6 +102,7 @@ export default function PurchasesPage() {
         category: med ? (med.category || "Tablet") : updated[index].category,
         price: med && (med.purchasePrice !== undefined && med.purchasePrice !== null) ? med.purchasePrice : updated[index].price,
         sellingPrice: med && (med.sellingPrice !== undefined && med.sellingPrice !== null) ? med.sellingPrice : updated[index].sellingPrice,
+        expiryDate: updated[index].expiryDate || "",
       };
       setPurchaseItems(updated);
     }
@@ -190,7 +191,8 @@ export default function PurchasesPage() {
                     isNew: !item.medicineId,
                     quantity: item.quantity,
                     price: item.unitPrice,
-                    sellingPrice: item.medicine?.sellingPrice || 0
+                    sellingPrice: item.sellingPrice ?? item.medicine?.sellingPrice ?? 0,
+                    expiryDate: item.expiryDate ? new Date(item.expiryDate).toISOString().split("T")[0] : ""
                  }))
               );
               const prevGrandTotal = (row.items || []).reduce((acc, item) => acc + (item.quantity * item.unitPrice), 0);
@@ -228,7 +230,7 @@ export default function PurchasesPage() {
   };
 
   const addPurchaseItem = () => {
-    setPurchaseItems([...purchaseItems, { medicineId: "", name: "", genericName: "", category: "Tablet", isNew: false, quantity: 1, price: 0, sellingPrice: 0 }]);
+    setPurchaseItems([...purchaseItems, { medicineId: "", name: "", genericName: "", category: "Tablet", isNew: false, quantity: 1, price: 0, sellingPrice: 0, expiryDate: "" }]);
   };
 
   const updateItem = (index, field, value) => {
@@ -268,7 +270,8 @@ export default function PurchasesPage() {
           category: item.category || "Tablet",
           quantity: parseInt(item.quantity) || 0,
           unitPrice: parseFloat(item.price) || 0,
-          sellingPrice: parseFloat(item.sellingPrice) || 0
+          sellingPrice: parseFloat(item.sellingPrice) || 0,
+          expiryDate: item.expiryDate || null
         })),
         totalAmount: Math.max(0, grandTotal - purchaseDiscount)
       };
@@ -335,7 +338,7 @@ export default function PurchasesPage() {
             </div>
 
             <div className="border border-slate-100 rounded-xl overflow-visible bg-white">
-               <Table headers={["Medicine", "Quantity", "Purchase Price", "Selling Price", "Total", "Action"]} wrapperClass="overflow-visible">
+               <Table headers={["Medicine", "Quantity", "Purchase Price", "Selling Price (MRP)", "Expiry Date", "Total", "Action"]} wrapperClass="overflow-visible">
                   {purchaseItems.map((item, index) => (
                     <TableRow key={index}>
                       <TableCell className="min-w-[450px]">
@@ -426,6 +429,13 @@ export default function PurchasesPage() {
                           placeholder="Sell Price" 
                           value={item.sellingPrice}
                           onChange={(e) => updateItem(index, "sellingPrice", e.target.value)}
+                        />
+                      </TableCell>
+                      <TableCell className="min-w-[145px]">
+                        <Input 
+                          type="date"
+                          value={item.expiryDate || ""}
+                          onChange={(e) => updateItem(index, "expiryDate", e.target.value)}
                         />
                       </TableCell>
                       <TableCell className="font-bold">

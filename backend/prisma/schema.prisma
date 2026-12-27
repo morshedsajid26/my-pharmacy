@@ -47,6 +47,23 @@ model Medicine {
   PurchaseItem    PurchaseItem[]
   OnlineOrderItem OnlineOrderItem[]
   requests        MedicineRequest[]
+  batches         MedicineBatch[]
+}
+
+model MedicineBatch {
+  id            String     @id @default(cuid())
+  medicine      Medicine   @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  medicineId    String
+  batchNo       String?
+  expiryDate    DateTime?
+  purchasePrice Float
+  sellingPrice  Float
+  quantity      Int        @default(0)
+  supplier      String?
+  purchaseId    String?
+  saleItems     SaleItem[]
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
 }
 
 model Sale {
@@ -91,15 +108,17 @@ model Customer {
 }
 
 model SaleItem {
-  id         String   @id @default(cuid())
-  sale       Sale     @relation(fields: [saleId], references: [id])
+  id         String         @id @default(cuid())
+  sale       Sale           @relation(fields: [saleId], references: [id])
   saleId     String
-  medicine   Medicine @relation(fields: [medicineId], references: [id])
+  medicine   Medicine       @relation(fields: [medicineId], references: [id])
   medicineId String
+  batch      MedicineBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  batchId    String?
   quantity   Int
   unitPrice  Float
   totalPrice Float
-  createdAt  DateTime @default(now())
+  createdAt  DateTime       @default(now())
 }
 
 model Purchase {
@@ -113,15 +132,18 @@ model Purchase {
 }
 
 model PurchaseItem {
-  id         String   @id @default(cuid())
-  purchase   Purchase @relation(fields: [purchaseId], references: [id])
-  purchaseId String
-  medicine   Medicine @relation(fields: [medicineId], references: [id])
-  medicineId String
-  quantity   Int
-  unitPrice  Float
-  totalPrice Float
-  createdAt  DateTime @default(now())
+  id           String    @id @default(cuid())
+  purchase     Purchase  @relation(fields: [purchaseId], references: [id])
+  purchaseId   String
+  medicine     Medicine  @relation(fields: [medicineId], references: [id])
+  medicineId   String
+  quantity     Int
+  unitPrice    Float
+  sellingPrice Float?
+  expiryDate   DateTime?
+  batchNo      String?
+  totalPrice   Float
+  createdAt    DateTime  @default(now())
 }
 
 model PrescriptionOrder {

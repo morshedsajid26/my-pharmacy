@@ -53,3 +53,29 @@ export const deleteMedicine = async (req, res) => {
     return res.status(400).json({ success: false, message: error.message });
   }
 };
+
+export const getExpiryReport = async (req, res) => {
+  try {
+    const report = await itemService.getExpiryReportService();
+    return res.status(200).json({ success: true, data: report });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const clearExpiredBatch = async (req, res) => {
+  try {
+    const actedBy = req.user?.name || req.user?.email || 'Owner';
+    const result = await itemService.clearExpiredBatchService(req.params.batchId, req.body, actedBy);
+    return res.status(200).json({
+      success: true,
+      message:
+        result.action === 'WRITE_OFF'
+          ? `${result.clearedQuantity} pcs of ${result.medicineName} written off (Loss: ৳${result.lossValue})`
+          : `${result.clearedQuantity} pcs of ${result.medicineName} marked returned to supplier`,
+      data: result,
+    });
+  } catch (error) {
+    return res.status(400).json({ success: false, message: error.message });
+  }
+};

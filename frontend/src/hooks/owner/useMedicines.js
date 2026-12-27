@@ -84,3 +84,60 @@ export function useMedicines(params = {}) {
     refetch: fetchMedicines.refetch,
   };
 }
+
+export function useExpiryReport() {
+  const queryClient = useQueryClient();
+
+  const expiryQuery = useQuery({
+    queryKey: ["expiry-report"],
+    queryFn: async () => {
+      const res = await api.get("/owner/medicines/expiry-report");
+      return res?.data || res;
+    },
+    enabled: isStaffOrAdmin(),
+    retry: false,
+  });
+
+  const clearBatchMutation = useMutation({
+    mutationFn: async ({ batchId, action, quantity, note }) => {
+      const res = await api.post(`/owner/medicines/batches/${batchId}/clear`, {
+        action,
+        quantity,
+        note,
+      });
+      return res?.data || res;
+    },
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["expiry-report"] });
+      queryClient.invalidateQueries({ queryKey: ["medicines"] });
+      queryClient.invalidateQueries({ queryKey: ["cash-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["reports"] });
+      toast.success(res?.message || "Batch cleared successfully!");
+    },
+    onError: (error) => {
+      toast.error(error?.message || "Failed to clear batch");
+    },
+  });
+
+  return {
+    report: expiryQuery.data || {
+      expired: [],
+      critical30: [],
+      warning90: [],
+      summary: {
+        expiredCount: 0,
+        expiredUnits: 0,
+        expiredLossValue: 0,
+        critical30Count: 0,
+        critical30Units: 0,
+        warning90Count: 0,
+        warning90Units: 0,
+      },
+    },
+    isLoading: expiryQuery.isLoading,
+    isError: expiryQuery.isError,
+    refetch: expiryQuery.refetch,
+    clearBatch: clearBatchMutation.mutateAsync,
+    isClearing: clearBatchMutation.isPending,
+  };
+}

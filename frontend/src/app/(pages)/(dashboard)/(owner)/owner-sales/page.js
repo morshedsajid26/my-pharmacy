@@ -146,19 +146,54 @@ export default function SalesPage() {
   }, [calculateSuggestedRefund, confirmReturnSale, refundAmountInput, returnQuantities]);
 
   const addToBasket = useCallback((medicine) => {
+    const activeBatches = Array.isArray(medicine.batches) ? medicine.batches : [];
+    const defaultBatch = activeBatches[0] || null;
+    const maxStock = defaultBatch ? (defaultBatch.quantity || 0) : (medicine.stock || 0);
+
     const existing = basket.find(item => item.id === medicine.id);
     if (existing) {
-      if (existing.quantity < medicine.stock) {
+      const existingLimit = existing.batchMaxStock ?? maxStock;
+      if (existing.quantity < existingLimit) {
         setBasket(basket.map(item => 
           item.id === medicine.id ? { ...item, quantity: item.quantity + 1 } : item
         ));
       } else {
-        toast.error("Not enough stock!");
+        toast.error("Not enough stock in selected batch!");
       }
     } else {
-      setBasket([...basket, { ...medicine, quantity: 1 }]);
+      if (maxStock <= 0) {
+        toast.error("No non-expired stock available!");
+        return;
+      }
+      setBasket([
+        ...basket,
+        {
+          ...medicine,
+          quantity: 1,
+          batches: activeBatches,
+          batchId: defaultBatch?.id || null,
+          batchMaxStock: maxStock,
+          sellingPrice: defaultBatch ? Number(defaultBatch.sellingPrice) : Number(medicine.sellingPrice || 0),
+        },
+      ]);
     }
   }, [basket]);
+
+  const selectItemBatch = useCallback((medicineId, batch) => {
+    setBasket((prev) =>
+      prev.map((item) => {
+        if (item.id !== medicineId) return item;
+        const maxQty = Number(batch.quantity || 0);
+        return {
+          ...item,
+          batchId: batch.id,
+          batchMaxStock: maxQty,
+          sellingPrice: Number(batch.sellingPrice || item.sellingPrice || 0),
+          quantity: Math.max(1, Math.min(item.quantity, maxQty || 1)),
+        };
+      })
+    );
+  }, []);
 
   const removeFromBasket = useCallback((id) => {
     setBasket(basket.filter(item => item.id !== id));
@@ -169,9 +204,12 @@ export default function SalesPage() {
       if (item.id === id) {
         const newQty = item.quantity + delta;
         const med = (medicines || []).find(m => m.id === id);
-        if (newQty > 0 && newQty <= (med?.stock || 0)) {
+        const maxAllowed = item.batchId
+          ? (item.batchMaxStock ?? 0)
+          : (med?.stock || 0);
+        if (newQty > 0 && newQty <= maxAllowed) {
           return { ...item, quantity: newQty };
-        } else if (newQty > (med?.stock || 0)) {
+        } else if (newQty > maxAllowed) {
           toast.error("Stock limit reached!");
         }
         return item;
@@ -215,7 +253,11 @@ export default function SalesPage() {
     try {
       const activeCustomer = customers.find(c => c.id === selectedCustomerId);
       const payload = {
-        items: basket.map(item => ({ medicineId: item.id, quantity: item.quantity })),
+        items: basket.map(item => ({
+          medicineId: item.id,
+          quantity: item.quantity,
+          ...(item.batchId ? { batchId: item.batchId } : {}),
+        })),
         totalAmount: totals.total,
         paidAmount: actualPaidAmount,
         dueAmount: actualDueAmount,
@@ -422,7 +464,17 @@ export default function SalesPage() {
                     <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 px-2 py-1 bg-slate-50 rounded-lg group-hover:bg-medical-blue-50 group-hover:text-medical-blue-600 transition-colors">
                       {med.category}
                     </span>
-                    <span className="text-sm font-black text-medical-blue-600">৳{med.sellingPrice?.toFixed(2)}</span>
+                    <span className="text-sm font-black text-medical-blue-600">
+                      {(() => {
+                        const prices = Array.from(
+                          new Set((med.batches || []).map((b) => Number(b.sellingPrice || 0)).filter((p) => p > 0))
+                        ).sort((a, b) => a - b);
+                        if (prices.length > 1) {
+                          return `৳${prices[0].toFixed(0)}–৳${prices[prices.length - 1].toFixed(0)}`;
+                        }
+                        return `৳${med.sellingPrice?.toFixed(2)}`;
+                      })()}
+                    </span>
                   </div>
                   <h4 className="font-bold text-slate-900 line-clamp-1">{med.name}</h4>
                   {med.genericName && (
@@ -509,34 +561,62 @@ export default function SalesPage() {
               ) : (
                 basket.map((item) => {
                   const itemTotal = (Number(item?.sellingPrice) || 0) * (Number(item?.quantity) || 0);
+                  const hasMultipleBatches = Array.isArray(item.batches) && item.batches.length > 1;
 
                   return (
-                    <div key={item.id} className="flex items-center gap-3 p-3 rounded-xl bg-slate-50/50 border border-slate-100 group animate-in slide-in-from-right-2 duration-200">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-baseline gap-1.5 flex-wrap">
-                          <h4 className="text-sm font-bold text-slate-900 truncate">{item.name}</h4>
-                          <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
-                            {item.category}
-                          </span>
+                    <div key={item.id} className="p-3 rounded-xl bg-slate-50/50 border border-slate-100 group animate-in slide-in-from-right-2 duration-200 space-y-2">
+                      <div className="flex items-center gap-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-baseline gap-1.5 flex-wrap">
+                            <h4 className="text-sm font-bold text-slate-900 truncate">{item.name}</h4>
+                            <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
+                              {item.category}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                            <span className="text-xs font-medium text-slate-500">
+                              ৳{(Number(item?.sellingPrice) || 0).toFixed(2)} / unit
+                            </span>
+                            <span className="text-slate-300">•</span>
+                            <span className="text-xs font-black text-medical-blue-600 bg-medical-blue-50/80 px-2 py-0.5 rounded-md border border-medical-blue-100">
+                              Total: ৳{Number.isInteger(itemTotal) ? itemTotal : itemTotal.toFixed(2)}
+                            </span>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                          <span className="text-xs font-medium text-slate-500">
-                            ৳{(Number(item?.sellingPrice) || 0).toFixed(2)} / unit
-                          </span>
-                          <span className="text-slate-300">•</span>
-                          <span className="text-xs font-black text-medical-blue-600 bg-medical-blue-50/80 px-2 py-0.5 rounded-md border border-medical-blue-100">
-                            Total: ৳{Number.isInteger(itemTotal) ? itemTotal : itemTotal.toFixed(2)}
-                          </span>
+                        <div className="flex items-center gap-2 bg-white rounded-lg border border-slate-200 p-1">
+                           <button onClick={() => updateQuantity(item.id, -1)} className="p-1 hover:bg-slate-100 rounded transition-colors cursor-pointer"><Minus size={14} /></button>
+                           <span className="text-sm font-bold min-w-[20px] text-center">{item.quantity}</span>
+                           <button onClick={() => updateQuantity(item.id, 1)} className="p-1 hover:bg-slate-100 rounded transition-colors cursor-pointer"><Plus size={14} /></button>
                         </div>
+                        <button onClick={() => removeFromBasket(item.id)} className="p-2 text-slate-300 hover:text-red-500 transition-colors cursor-pointer">
+                          <Trash2 size={16} />
+                        </button>
                       </div>
-                      <div className="flex items-center gap-2 bg-white rounded-lg border border-slate-200 p-1">
-                         <button onClick={() => updateQuantity(item.id, -1)} className="p-1 hover:bg-slate-100 rounded transition-colors cursor-pointer"><Minus size={14} /></button>
-                         <span className="text-sm font-bold min-w-[20px] text-center">{item.quantity}</span>
-                         <button onClick={() => updateQuantity(item.id, 1)} className="p-1 hover:bg-slate-100 rounded transition-colors cursor-pointer"><Plus size={14} /></button>
-                      </div>
-                      <button onClick={() => removeFromBasket(item.id)} className="p-2 text-slate-300 hover:text-red-500 transition-colors cursor-pointer">
-                        <Trash2 size={16} />
-                      </button>
+
+                      {hasMultipleBatches && (
+                        <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-200/60">
+                          {item.batches.map((batch) => {
+                            const isSelected = item.batchId === batch.id;
+                            const expLabel = batch.expiryDate
+                              ? new Date(batch.expiryDate).toLocaleDateString("en-GB", { month: "short", year: "2-digit" })
+                              : "No Exp";
+                            return (
+                              <button
+                                key={batch.id}
+                                type="button"
+                                onClick={() => selectItemBatch(item.id, batch)}
+                                className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                                  isSelected
+                                    ? "bg-medical-blue-600 text-white border-medical-blue-600 shadow-xs"
+                                    : "bg-white text-slate-600 border-slate-200 hover:border-medical-blue-300 hover:text-medical-blue-700"
+                                }`}
+                              >
+                                ৳{Number(batch.sellingPrice || 0).toFixed(0)} • {expLabel} ({batch.quantity})
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   );
                 })
