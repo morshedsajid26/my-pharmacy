@@ -39,9 +39,15 @@ export const updateCustomer = async (req, res) => {
 export const payCustomerDue = async (req, res) => {
   try {
     const { amount, waiveAmount } = req.body;
-    const customer = await customerService.payCustomerDueService(req.params.id, amount, waiveAmount);
+    const collectedBy = req.user?.name || req.user?.email || 'Owner';
+    const customer = await customerService.payCustomerDueService(
+      req.params.id,
+      amount,
+      waiveAmount,
+      collectedBy
+    );
     return res.status(200).json({ success: true, message: 'Due payment collected', data: customer });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(400).json({ success: false, message: error.message });
   }
 };

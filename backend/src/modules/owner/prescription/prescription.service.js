@@ -77,10 +77,12 @@ export const convertPrescriptionToOrderService = async (
   const txResult = await prisma.$transaction(async (tx) => {
     const settings = (await tx.storefrontSetting.findUnique({
       where: { id: 'settings' },
+      include: { discountTiers: { orderBy: { threshold: 'asc' } } },
     })) || {
       minOrderForFreeDelivery: 500,
       deliveryCharge: 20,
       deliveryChargePerKm: 5,
+      discountTiers: [],
     };
 
     let subtotal = 0;
@@ -140,9 +142,22 @@ export const convertPrescriptionToOrderService = async (
       }
     }
 
+    const validTiers = (settings.discountTiers || [])
+      .map((t) => ({
+        threshold: Number(t.threshold) || 0,
+        percent: Number(t.percent) || 0,
+      }))
+      .filter((t) => t.threshold > 0 && t.percent > 0)
+      .sort((a, b) => b.threshold - a.threshold);
+
+    const matchedTier = validTiers.find((t) => subtotal >= t.threshold);
+    const discount = matchedTier
+      ? Number(Math.min(subtotal, (subtotal * Math.min(100, matchedTier.percent)) / 100).toFixed(2))
+      : 0;
+
     const randomStr = Math.random().toString(36).substring(2, 6).toUpperCase();
     const orderNo = `ORD-${Date.now().toString().slice(-6)}-${randomStr}`;
-    const totalAmount = parseFloat((subtotal + deliveryCharge).toFixed(2));
+    const totalAmount = Number(Math.max(0, subtotal + deliveryCharge - discount).toFixed(2));
 
     const order = await tx.onlineOrder.create({
       data: {
@@ -154,7 +169,7 @@ export const convertPrescriptionToOrderService = async (
         notes: notes || prescription.notes || `From Prescription (${prescription.durationDays})`,
         subtotal,
         deliveryCharge,
-        discount: 0,
+        discount,
         totalAmount,
         status: 'ACCEPTED',
         acceptedAt: new Date(),

@@ -57,6 +57,7 @@ export function useCustomers(search = "") {
       queryClient.invalidateQueries({ queryKey: ["customers"] });
       queryClient.invalidateQueries({ queryKey: ["reports"] });
       queryClient.invalidateQueries({ queryKey: ["sales"] });
+      queryClient.invalidateQueries({ queryKey: ["cash-summary"] });
       toast.success("Due payment collected successfully!");
     },
     onError: (error) => {

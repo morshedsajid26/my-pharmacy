@@ -207,7 +207,9 @@ export const getCustomerStatsService = async (customerId) => {
   ]);
 
   const totalOrders = orders.length;
-  const totalSpent = orders.reduce((sum, order) => sum + order.totalAmount, 0);
+  const totalSpent = orders
+    .filter((o) => !['CANCELLED', 'REJECTED'].includes(String(o.status || '').toUpperCase()))
+    .reduce((sum, order) => sum + order.totalAmount, 0);
   const pendingOrders = orders.filter((o) =>
     ['PENDING', 'ACCEPTED', 'PACKED', 'SHIPPED', 'PROCESSING'].includes(o.status)
   ).length;

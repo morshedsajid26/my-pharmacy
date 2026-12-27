@@ -2,8 +2,8 @@ import * as paymentService from './payment.service.js';
 
 export const handleSuccess = async (req, res) => {
   try {
-    const { tran_id } = req.body;
-    await paymentService.handlePaymentSuccessService(tran_id);
+    const { tran_id, val_id } = req.body;
+    await paymentService.handlePaymentSuccessService(tran_id, val_id);
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
     return res.redirect(`${frontendUrl}/customer-orders?payment=success`);
   } catch (error) {
@@ -38,8 +38,8 @@ export const handleCancel = async (req, res) => {
 
 export const handleIpn = async (req, res) => {
   try {
-    const { tran_id, status } = req.body;
-    await paymentService.handlePaymentIpnService(tran_id, status);
+    const { tran_id, status, val_id } = req.body;
+    await paymentService.handlePaymentIpnService(tran_id, status, val_id);
     return res.status(200).json({ success: true, message: 'IPN processed' });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'IPN Processing Error' });

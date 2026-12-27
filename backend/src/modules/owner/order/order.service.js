@@ -1,4 +1,5 @@
 import prisma from '../../../config/db.js';
+import { getBdDayRange } from '../../../utils/timezone.js';
 
 const deductOrderStock = async (tx, order) => {
   for (const item of order.items) {
@@ -98,12 +99,16 @@ const recordDeliveredSale = async (tx, order, currentUser = null) => {
     (String(currentUser?.role || '').toLowerCase() === 'staff' ? currentUser.id : null);
 
   const finalProfit = Number((totalProfit - Number(order.discount || 0)).toFixed(2));
+  const netSaleAmount =
+    Number(order.subtotal || 0) > 0
+      ? Math.max(0, Number((Number(order.subtotal) - Number(order.discount || 0)).toFixed(2)))
+      : Math.max(0, Number((Number(order.totalAmount || 0) - Number(order.deliveryCharge || 0)).toFixed(2)));
 
   await tx.sale.create({
     data: {
       invoiceNo,
-      totalAmount: order.totalAmount,
-      paidAmount: order.totalAmount,
+      totalAmount: netSaleAmount,
+      paidAmount: netSaleAmount,
       dueAmount: 0,
       profit: finalProfit,
       itemsCount: order.items.length,
@@ -218,7 +223,7 @@ export const assignStaffAndShipOrderService = async (orderId, staffId) => {
     });
 
     if (!order) throw new Error('Order not found');
-    if (['DELIVERED', 'REJECTED'].includes(order.status)) {
+    if (['DELIVERED', 'REJECTED', 'CANCELLED'].includes(order.status)) {
       throw new Error(`Cannot assign staff to an order with status ${order.status}`);
     }
 
@@ -265,8 +270,8 @@ export const deliverOnlineOrderService = async (orderId, currentUser) => {
     if (order.status === 'DELIVERED') {
       throw new Error('Order is already marked as delivered');
     }
-    if (order.status === 'REJECTED') {
-      throw new Error('Cannot deliver a rejected order');
+    if (['REJECTED', 'CANCELLED'].includes(order.status)) {
+      throw new Error(`Cannot deliver a ${String(order.status).toLowerCase()} order`);
     }
 
     const userRole = String(currentUser?.role || '').toLowerCase();
@@ -313,7 +318,7 @@ export const rejectOnlineOrderService = async (orderId) => {
     });
 
     if (!order) throw new Error('Order not found');
-    if (['DELIVERED', 'REJECTED'].includes(order.status)) {
+    if (['DELIVERED', 'REJECTED', 'CANCELLED'].includes(order.status)) {
       throw new Error(`Cannot reject order in status ${order.status}`);
     }
 
@@ -351,8 +356,7 @@ export const getStaffAssignedOrdersService = async (staffId, status) => {
 };
 
 export const getStaffDashboardService = async (staffId) => {
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
+  const { start: startOfToday } = getBdDayRange();
 
   const [
     activeAssignedCount,

@@ -17,7 +17,21 @@ export const getSalesHistoryService = async (currentUser = null) => {
   });
 };
 
-export const recordSaleService = async ({ items, totalAmount, customerId, paidAmount = 0, dueAmount = 0, walkingCustomerName }, staffId = null) => {
+const MAX_STAFF_DISCOUNT_PERCENT = 20;
+
+export const recordSaleService = async (
+  { items, totalAmount, customerId, paidAmount = 0, dueAmount = 0, walkingCustomerName },
+  currentUser = null
+) => {
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error('Cannot record a sale without items');
+  }
+
+  const staffId = typeof currentUser === 'string' ? currentUser : currentUser?.id || null;
+  const isStaff =
+    typeof currentUser === 'object' &&
+    String(currentUser?.role || '').toLowerCase() === 'staff';
+
   return await prisma.$transaction(async (tx) => {
     const invoiceNo = `INV-${Date.now()}`;
     let totalProfit = 0;
@@ -25,19 +39,24 @@ export const recordSaleService = async ({ items, totalAmount, customerId, paidAm
     const saleItems = [];
 
     for (const item of items) {
+      const qty = Number(item.quantity);
+      if (!Number.isInteger(qty) || qty <= 0) {
+        throw new Error('Item quantity must be a positive whole number');
+      }
+
       const medicine = await tx.medicine.findUnique({
         where: { id: item.medicineId },
       });
 
-      if (!medicine || medicine.stock < item.quantity) {
+      if (!medicine || medicine.stock < qty) {
         throw new Error(`Insufficient stock for ${medicine?.name || 'medicine'}`);
       }
 
-      const profit = (medicine.sellingPrice - medicine.purchasePrice) * item.quantity;
+      const profit = (medicine.sellingPrice - medicine.purchasePrice) * qty;
       totalProfit += profit;
-      subtotal += medicine.sellingPrice * item.quantity;
+      subtotal += medicine.sellingPrice * qty;
 
-      const newStock = medicine.stock - item.quantity;
+      const newStock = medicine.stock - qty;
       await tx.medicine.update({
         where: { id: item.medicineId },
         data: {
@@ -48,21 +67,48 @@ export const recordSaleService = async ({ items, totalAmount, customerId, paidAm
 
       saleItems.push({
         medicineId: item.medicineId,
-        quantity: item.quantity,
+        quantity: qty,
         unitPrice: medicine.sellingPrice,
-        totalPrice: medicine.sellingPrice * item.quantity,
+        totalPrice: medicine.sellingPrice * qty,
       });
     }
 
-    const discountAndRoundOff = Math.max(0, subtotal - parseFloat(totalAmount));
-    const finalProfit = totalProfit - discountAndRoundOff;
+    const parsedTotal = parseFloat(totalAmount);
+    if (!Number.isFinite(parsedTotal) || parsedTotal < 0) {
+      throw new Error('Total amount must be a valid non-negative number');
+    }
+    if (parsedTotal > subtotal + 0.01) {
+      throw new Error(`Total amount (৳${parsedTotal.toFixed(2)}) cannot exceed subtotal (৳${subtotal.toFixed(2)})`);
+    }
+
+    const discountAndRoundOff = Math.max(0, subtotal - parsedTotal);
+    if (isStaff && subtotal > 0) {
+      const discountPercent = (discountAndRoundOff / subtotal) * 100;
+      if (discountPercent > MAX_STAFF_DISCOUNT_PERCENT + 0.01) {
+        throw new Error(`Staff discount cannot exceed ${MAX_STAFF_DISCOUNT_PERCENT}%`);
+      }
+    }
+
+    const rawPaid = paidAmount === undefined || paidAmount === null || paidAmount === '' ? parsedTotal : parseFloat(paidAmount);
+    if (!Number.isFinite(rawPaid) || rawPaid < 0) {
+      throw new Error('Paid amount must be a valid non-negative number');
+    }
+    const normalizedTotal = Number(parsedTotal.toFixed(2));
+    const normalizedPaid = Number(Math.min(normalizedTotal, rawPaid).toFixed(2));
+    const normalizedDue = Number(Math.max(0, normalizedTotal - normalizedPaid).toFixed(2));
+
+    if (normalizedDue > 0 && !customerId) {
+      throw new Error('Please select a registered customer to record due balance');
+    }
+
+    const finalProfit = Number((totalProfit - discountAndRoundOff).toFixed(2));
 
     if (customerId) {
       await tx.customer.update({
         where: { id: customerId },
         data: {
-          totalSpent: { increment: parseFloat(totalAmount) },
-          dueAmount: { increment: parseFloat(dueAmount) || 0 },
+          totalSpent: { increment: normalizedTotal },
+          dueAmount: { increment: normalizedDue },
         },
       });
     }
@@ -70,14 +116,14 @@ export const recordSaleService = async ({ items, totalAmount, customerId, paidAm
     return await tx.sale.create({
       data: {
         invoiceNo,
-        totalAmount: parseFloat(totalAmount),
-        paidAmount: parseFloat(paidAmount) || 0,
-        dueAmount: parseFloat(dueAmount) || 0,
+        totalAmount: normalizedTotal,
+        paidAmount: normalizedPaid,
+        dueAmount: normalizedDue,
         profit: finalProfit,
         itemsCount: items.length,
         customerId: customerId || null,
         walkingCustomerName: walkingCustomerName || null,
-        staffId: staffId || null,
+        staffId,
         items: {
           create: saleItems,
         },

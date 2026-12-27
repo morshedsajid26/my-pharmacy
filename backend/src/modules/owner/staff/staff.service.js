@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import prisma from '../../../config/db.js';
+import { getBdDateParts, getBdDayRange, getBdMonthRange } from '../../../utils/timezone.js';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -7,9 +8,9 @@ const MONTH_NAMES = [
 ];
 
 export const getAllStaffService = async () => {
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const nowParts = getBdDateParts();
+  const { start: startOfToday } = getBdDayRange(nowParts.dateStr);
+  const { start: startOfMonth } = getBdMonthRange(nowParts.year, nowParts.month);
 
   const staffList = await prisma.user.findMany({
     where: { role: 'staff' },
@@ -111,10 +112,10 @@ export const getStaffDetailsService = async (staffId) => {
     }),
   ]);
 
-  const now = new Date();
-  const todayYear = now.getFullYear();
-  const todayMonth = now.getMonth();
-  const todayDate = now.getDate();
+  const nowParts = getBdDateParts();
+  const todayYear = nowParts.year;
+  const todayMonth = nowParts.month;
+  const todayDate = nowParts.day;
 
   const makeBucket = () => ({ count: 0, amount: 0, posCount: 0, onlineCount: 0 });
   const salesSummary = {
@@ -129,10 +130,8 @@ export const getStaffDetailsService = async (staffId) => {
   const yearlyMap = new Map();
 
   for (const sale of sales) {
+    const { year: y, month: m, day } = getBdDateParts(sale.date);
     const d = new Date(sale.date);
-    const y = d.getFullYear();
-    const m = d.getMonth();
-    const day = d.getDate();
     const amt = Number(sale.totalAmount) || 0;
     const isOnline = Boolean(sale.isOnline);
 

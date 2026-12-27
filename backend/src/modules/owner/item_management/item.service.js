@@ -91,11 +91,16 @@ export const updateMedicineService = async (id, data) => {
 };
 
 export const deleteMedicineService = async (id) => {
-  const hasSales = await prisma.saleItem.count({ where: { medicineId: id } });
-  const hasPurchases = await prisma.purchaseItem.count({ where: { medicineId: id } });
+  const [hasSales, hasPurchases, hasOnlineOrders] = await Promise.all([
+    prisma.saleItem.count({ where: { medicineId: id } }),
+    prisma.purchaseItem.count({ where: { medicineId: id } }),
+    prisma.onlineOrderItem.count({ where: { medicineId: id } }),
+  ]);
 
-  if (hasSales > 0 || hasPurchases > 0) {
-    throw new Error(`Cannot delete: Medicine is in ${hasSales} sales and ${hasPurchases} purchases. Set stock to 0 instead.`);
+  if (hasSales > 0 || hasPurchases > 0 || hasOnlineOrders > 0) {
+    throw new Error(
+      `Cannot delete: Medicine is referenced in ${hasSales} sales, ${hasPurchases} purchases, and ${hasOnlineOrders} online orders. Set stock to 0 instead.`
+    );
   }
 
   return await prisma.medicine.delete({ where: { id } });

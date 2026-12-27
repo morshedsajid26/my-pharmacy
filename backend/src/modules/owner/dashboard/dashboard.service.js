@@ -1,23 +1,31 @@
 import prisma from '../../../config/db.js';
+import {
+  getBdDateParts,
+  getBdDayRange,
+  getBdMonthRange,
+  getBdYearRange,
+} from '../../../utils/timezone.js';
 
 export const getDashboardSummaryService = async () => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-  const startOfYear = new Date(today.getFullYear(), 0, 1);
+  const nowParts = getBdDateParts();
+  const { start: today } = getBdDayRange(nowParts.dateStr);
+  const { start: startOfMonth } = getBdMonthRange(nowParts.year, nowParts.month);
+  const { start: startOfYear } = getBdYearRange(nowParts.year);
 
   const [
     todaySales,
     todayPurchase,
+    todayExpensesAgg,
     medicines,
     totalDeliveryChargeAgg,
     monthlyOnlineSalesAgg,
     monthlyShopSalesAgg,
     monthlyPurchaseAgg,
+    monthlyExpensesAgg,
     yearlyOnlineSalesAgg,
     yearlyShopSalesAgg,
     yearlyPurchaseAgg,
+    yearlyExpensesAgg,
     totalTransactions,
     monthlyTransactions,
   ] = await Promise.all([
@@ -29,6 +37,12 @@ export const getDashboardSummaryService = async () => {
       where: { date: { gte: today } },
       _sum: { totalAmount: true },
     }),
+    prisma.expense
+      ? prisma.expense.aggregate({
+          where: { date: { gte: today } },
+          _sum: { amount: true },
+        }).catch(() => ({ _sum: { amount: 0 } }))
+      : Promise.resolve({ _sum: { amount: 0 } }),
     prisma.medicine.findMany({
       select: { stock: true, purchasePrice: true, status: true },
     }),
@@ -48,6 +62,12 @@ export const getDashboardSummaryService = async () => {
       where: { date: { gte: startOfMonth } },
       _sum: { totalAmount: true },
     }),
+    prisma.expense
+      ? prisma.expense.aggregate({
+          where: { date: { gte: startOfMonth } },
+          _sum: { amount: true },
+        }).catch(() => ({ _sum: { amount: 0 } }))
+      : Promise.resolve({ _sum: { amount: 0 } }),
     prisma.sale.aggregate({
       where: { date: { gte: startOfYear }, isOnline: true },
       _sum: { totalAmount: true, profit: true },
@@ -60,6 +80,12 @@ export const getDashboardSummaryService = async () => {
       where: { date: { gte: startOfYear } },
       _sum: { totalAmount: true },
     }),
+    prisma.expense
+      ? prisma.expense.aggregate({
+          where: { date: { gte: startOfYear } },
+          _sum: { amount: true },
+        }).catch(() => ({ _sum: { amount: 0 } }))
+      : Promise.resolve({ _sum: { amount: 0 } }),
     prisma.sale.count(),
     prisma.sale.count({ where: { date: { gte: startOfMonth } } }),
   ]);
@@ -68,28 +94,41 @@ export const getDashboardSummaryService = async () => {
   const lowStockCount = medicines.filter((m) => m.stock > 0 && m.stock <= 10).length;
   const stockOutCount = medicines.filter((m) => m.stock === 0).length;
 
+  const todayGrossProfit = todaySales._sum.profit || 0;
+  const todayExpenses = todayExpensesAgg._sum.amount || 0;
+
   const mOnlineSales = monthlyOnlineSalesAgg._sum.totalAmount || 0;
   const mShopSales = monthlyShopSalesAgg._sum.totalAmount || 0;
   const mOnlineProfit = monthlyOnlineSalesAgg._sum.profit || 0;
   const mShopProfit = monthlyShopSalesAgg._sum.profit || 0;
+  const monthlyGrossProfit = mOnlineProfit + mShopProfit;
+  const monthlyExpenses = monthlyExpensesAgg._sum.amount || 0;
 
   const yOnlineSales = yearlyOnlineSalesAgg._sum.totalAmount || 0;
   const yShopSales = yearlyShopSalesAgg._sum.totalAmount || 0;
   const yOnlineProfit = yearlyOnlineSalesAgg._sum.profit || 0;
   const yShopProfit = yearlyShopSalesAgg._sum.profit || 0;
+  const yearlyGrossProfit = yOnlineProfit + yShopProfit;
+  const yearlyExpenses = yearlyExpensesAgg._sum.amount || 0;
 
   return {
     todaySales: todaySales._sum.totalAmount || 0,
-    todayProfit: todaySales._sum.profit || 0,
+    todayGrossProfit,
+    todayExpenses,
+    todayProfit: todayGrossProfit - todayExpenses,
     todayPurchase: todayPurchase._sum.totalAmount || 0,
     monthlySales: mOnlineSales + mShopSales,
     monthlyPurchase: monthlyPurchaseAgg._sum.totalAmount || 0,
-    monthlyProfit: mOnlineProfit + mShopProfit,
+    monthlyGrossProfit,
+    monthlyExpenses,
+    monthlyProfit: monthlyGrossProfit - monthlyExpenses,
     monthlyOnlineSales: mOnlineSales,
     monthlyShopSales: mShopSales,
     yearlySales: yOnlineSales + yShopSales,
     yearlyPurchase: yearlyPurchaseAgg._sum.totalAmount || 0,
-    yearlyProfit: yOnlineProfit + yShopProfit,
+    yearlyGrossProfit,
+    yearlyExpenses,
+    yearlyProfit: yearlyGrossProfit - yearlyExpenses,
     yearlyOnlineSales: yOnlineSales,
     yearlyShopSales: yShopSales,
     totalStockValue,
@@ -105,27 +144,32 @@ export const getDashboardSummaryService = async () => {
 export const getChartDataService = async (range = 'month', reqYear, reqMonth) => {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const chartData = [];
-  const now = new Date();
+  const nowParts = getBdDateParts();
 
   if (range === 'day') {
-    const targetYear = reqYear ? parseInt(reqYear, 10) : now.getFullYear();
-    const targetMonth = reqMonth !== undefined && reqMonth !== null ? parseInt(reqMonth, 10) : now.getMonth();
+    const {
+      year: targetYear,
+      month: targetMonth,
+      start: startOfMonth,
+      end: monthEnd,
+      daysInMonth,
+    } = getBdMonthRange(reqYear, reqMonth);
 
     // If current year and month, only calculate days that have occurred up to today; otherwise, full month days
-    const isCurrentMonth = targetYear === now.getFullYear() && targetMonth === now.getMonth();
-    const daysToShow = isCurrentMonth ? now.getDate() : new Date(targetYear, targetMonth + 1, 0).getDate();
-
-    const startOfMonth = new Date(targetYear, targetMonth, 1, 0, 0, 0, 0);
+    const isCurrentMonth = targetYear === nowParts.year && targetMonth === nowParts.month;
+    const daysToShow = isCurrentMonth ? nowParts.day : daysInMonth;
     const endOfPeriod = isCurrentMonth
-      ? new Date(targetYear, targetMonth, now.getDate() + 1, 0, 0, 0, 0)
-      : new Date(targetYear, targetMonth + 1, 1, 0, 0, 0, 0);
+      ? getBdDayRange(
+          `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(nowParts.day).padStart(2, '0')}`
+        ).end
+      : monthEnd;
 
     const [monthSales, monthPurchases, monthExpenses] = await Promise.all([
       prisma.sale.findMany({
         where: {
           date: {
             gte: startOfMonth,
-            lt: endOfPeriod,
+            ...(isCurrentMonth ? { lte: endOfPeriod } : { lt: endOfPeriod }),
           },
         },
         select: {
@@ -139,7 +183,7 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
         where: {
           date: {
             gte: startOfMonth,
-            lt: endOfPeriod,
+            ...(isCurrentMonth ? { lte: endOfPeriod } : { lt: endOfPeriod }),
           },
         },
         select: {
@@ -152,7 +196,7 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
             where: {
               date: {
                 gte: startOfMonth,
-                lt: endOfPeriod,
+                ...(isCurrentMonth ? { lte: endOfPeriod } : { lt: endOfPeriod }),
               },
             },
             select: {
@@ -166,11 +210,10 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
     const monthName = months[targetMonth];
 
     for (let day = 1; day <= daysToShow; day++) {
-      const dayDate = new Date(targetYear, targetMonth, day);
-
-      const daySales = monthSales.filter((s) => new Date(s.date).getDate() === day);
-      const dayPurchases = monthPurchases.filter((p) => new Date(p.date).getDate() === day);
-      const dayExpenses = monthExpenses.filter((e) => new Date(e.date).getDate() === day);
+      const dateStr = `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const daySales = monthSales.filter((s) => getBdDateParts(s.date).day === day);
+      const dayPurchases = monthPurchases.filter((p) => getBdDateParts(p.date).day === day);
+      const dayExpenses = monthExpenses.filter((e) => getBdDateParts(e.date).day === day);
 
       const onlineAmt = daySales
         .filter((s) => s.isOnline)
@@ -187,7 +230,7 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
       chartData.push({
         name: label,
         day,
-        date: dayDate.toISOString().split('T')[0],
+        date: dateStr,
         sales: onlineAmt + shopAmt,
         onlineSales: onlineAmt,
         shopSales: shopAmt,
@@ -198,11 +241,10 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
       });
     }
   } else if (range === 'year') {
-    const currentYear = now.getFullYear();
+    const currentYear = nowParts.year;
     for (let i = 4; i >= 0; i--) {
       const year = currentYear - i;
-      const yearDate = new Date(year, 0, 1);
-      const nextYearDate = new Date(year + 1, 0, 1);
+      const { start: yearDate, end: nextYearDate } = getBdYearRange(year);
 
       const [yearlyOnlineSales, yearlyShopSales, yearlyPurchase, yearlyExpenseAgg] = await Promise.all([
         prisma.sale.aggregate({
@@ -243,8 +285,10 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
     }
   } else {
     for (let i = 11; i >= 0; i--) {
-      const monthDate = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const nextMonthDate = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
+      const { month: targetMonth, start: monthDate, end: nextMonthDate } = getBdMonthRange(
+        nowParts.year,
+        nowParts.month - i
+      );
 
       const [monthlyOnlineSales, monthlyShopSales, monthlyPurchase, monthlyExpenseAgg] = await Promise.all([
         prisma.sale.aggregate({
@@ -273,7 +317,7 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
       const monthlyExpense = monthlyExpenseAgg._sum.amount || 0;
 
       chartData.push({
-        name: months[monthDate.getMonth()],
+        name: months[targetMonth],
         sales: onlineAmt + shopAmt,
         onlineSales: onlineAmt,
         shopSales: shopAmt,
@@ -302,8 +346,7 @@ export const getChartDataService = async (range = 'month', reqYear, reqMonth) =>
 };
 
 export const getDailyLedgerService = async (year, month) => {
-  const startDate = new Date(year, month, 1);
-  const endDate = new Date(year, month + 1, 1);
+  const { start: startDate, end: endDate, daysInMonth } = getBdMonthRange(year, month);
 
   const [sales, purchases, expenses] = await Promise.all([
     prisma.sale.findMany({
@@ -322,7 +365,6 @@ export const getDailyLedgerService = async (year, month) => {
       : Promise.resolve([]),
   ]);
 
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
   const ledger = Array.from({ length: daysInMonth }, (_, index) => ({
     day: index + 1,
     sales: 0,
@@ -336,7 +378,7 @@ export const getDailyLedgerService = async (year, month) => {
   }));
 
   sales.forEach((sale) => {
-    const day = new Date(sale.date).getDate();
+    const { day } = getBdDateParts(sale.date);
     if (day >= 1 && day <= daysInMonth) {
       ledger[day - 1].sales += sale.totalAmount;
       if (sale.isOnline) {
@@ -350,14 +392,14 @@ export const getDailyLedgerService = async (year, month) => {
   });
 
   purchases.forEach((purchase) => {
-    const day = new Date(purchase.date).getDate();
+    const { day } = getBdDateParts(purchase.date);
     if (day >= 1 && day <= daysInMonth) {
       ledger[day - 1].purchases += purchase.totalAmount;
     }
   });
 
   expenses.forEach((expense) => {
-    const day = new Date(expense.date).getDate();
+    const { day } = getBdDateParts(expense.date);
     if (day >= 1 && day <= daysInMonth) {
       ledger[day - 1].expenses += expense.amount || 0;
     }

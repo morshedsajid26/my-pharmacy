@@ -1,15 +1,16 @@
 import prisma from '../../../config/db.js';
+import {
+  toBdDateStr,
+  getBdDateParts,
+  getBdDayRange,
+  getBdMonthRange,
+  getBdYearRange,
+} from '../../../utils/timezone.js';
 
 /**
- * Normalizes a date string or Date object to YYYY-MM-DD
+ * Normalizes a date string or Date object to YYYY-MM-DD in Bangladesh time (UTC+6)
  */
-export const toDateStr = (d = new Date()) => {
-  const date = new Date(d);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
+export const toDateStr = (d = new Date()) => toBdDateStr(d);
 
 const getSaleCashPaid = (sale) => {
   const total = Number(sale.totalAmount || 0);
@@ -28,10 +29,7 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
 
   // DAILY TIMEFRAME
   if (timeframe === 'day') {
-    const targetDateStr = dateStr || toDateStr(now);
-    const [y, m, d] = targetDateStr.split('-').map(Number);
-    const startOfDay = new Date(y, m - 1, d, 0, 0, 0, 0);
-    const endOfDay = new Date(y, m - 1, d, 23, 59, 59, 999);
+    const { dateStr: targetDateStr, start: startOfDay, end: endOfDay } = getBdDayRange(dateStr);
 
     const [
       register,
@@ -191,12 +189,13 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
 
   // MONTHLY TIMEFRAME
   if (timeframe === 'month') {
-    const targetYear = year ? parseInt(year, 10) : now.getFullYear();
-    const targetMonth = month !== undefined && month !== null ? parseInt(month, 10) : now.getMonth();
-
-    const startDate = new Date(targetYear, targetMonth, 1, 0, 0, 0, 0);
-    const endDate = new Date(targetYear, targetMonth + 1, 1, 0, 0, 0, 0);
-    const daysInMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+    const {
+      year: targetYear,
+      month: targetMonth,
+      start: startDate,
+      end: endDate,
+      daysInMonth,
+    } = getBdMonthRange(year, month);
 
     const [monthSales, monthPurchases, monthExpenses, monthRegisters] = await Promise.all([
       prisma.sale
@@ -246,7 +245,7 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
     });
 
     monthSales.forEach(s => {
-      const day = new Date(s.date).getDate();
+      const { day } = getBdDateParts(s.date);
       if (day >= 1 && day <= daysInMonth) {
         dailyLedger[day - 1].sales += s.totalAmount || 0;
         if (s.isOnline) {
@@ -260,14 +259,14 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
     });
 
     monthPurchases.forEach(p => {
-      const day = new Date(p.date).getDate();
+      const { day } = getBdDateParts(p.date);
       if (day >= 1 && day <= daysInMonth) {
         dailyLedger[day - 1].purchases += p.totalAmount || 0;
       }
     });
 
     monthExpenses.forEach(e => {
-      const day = new Date(e.date).getDate();
+      const { day } = getBdDateParts(e.date);
       if (day >= 1 && day <= daysInMonth) {
         dailyLedger[day - 1].expenses += e.amount || 0;
       }
@@ -302,9 +301,7 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
   }
 
   // YEARLY TIMEFRAME
-  const targetYear = year ? parseInt(year, 10) : now.getFullYear();
-  const startOfYear = new Date(targetYear, 0, 1);
-  const endOfYear = new Date(targetYear + 1, 0, 1);
+  const { year: targetYear, start: startOfYear, end: endOfYear } = getBdYearRange(year);
 
   const [yearSales, yearPurchases, yearExpenses] = await Promise.all([
     prisma.sale
@@ -338,18 +335,18 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
   }));
 
   yearSales.forEach(s => {
-    const m = new Date(s.date).getMonth();
+    const { month: m } = getBdDateParts(s.date);
     monthlyLedger[m].sales += s.totalAmount || 0;
     monthlyLedger[m].grossProfit += s.profit || 0;
   });
 
   yearPurchases.forEach(p => {
-    const m = new Date(p.date).getMonth();
+    const { month: m } = getBdDateParts(p.date);
     monthlyLedger[m].purchases += p.totalAmount || 0;
   });
 
   yearExpenses.forEach(e => {
-    const m = new Date(e.date).getMonth();
+    const { month: m } = getBdDateParts(e.date);
     monthlyLedger[m].expenses += e.amount || 0;
   });
 
@@ -383,9 +380,7 @@ export const getCashSummaryService = async ({ timeframe = 'day', dateStr, year, 
  * Open or update Cash Register opening balance
  */
 export const openRegisterService = async ({ dateStr, openingBalance, note }) => {
-  const targetDateStr = dateStr || toDateStr();
-  const [y, m, d] = targetDateStr.split('-').map(Number);
-  const date = new Date(y, m - 1, d, 12, 0, 0);
+  const { dateStr: targetDateStr, noon: date } = getBdDayRange(dateStr);
 
   return await prisma.cashRegister.upsert({
     where: { dateStr: targetDateStr },
@@ -413,8 +408,7 @@ export const closeRegisterService = async ({ dateStr, closingBalance, note, clos
   const counted = parseFloat(closingBalance) || 0;
   const difference = counted - expectedClosing;
 
-  const [y, m, d] = targetDateStr.split('-').map(Number);
-  const date = new Date(y, m - 1, d, 12, 0, 0);
+  const { noon: date } = getBdDayRange(targetDateStr);
 
   return await prisma.cashRegister.upsert({
     where: { dateStr: targetDateStr },
